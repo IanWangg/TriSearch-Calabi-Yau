@@ -1,0 +1,16 @@
+[
+  {
+    "name": "mlp_dpp_map",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "dpp",
+    "dpp_lambda": 1.0,
+    "dpp_sigma": 0.7,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/review_ablations/r2_mlp_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/review_ablations/r2_mlp_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/review_ablations/r2_mlp_s2.pt"
+    ]
+  }
+]

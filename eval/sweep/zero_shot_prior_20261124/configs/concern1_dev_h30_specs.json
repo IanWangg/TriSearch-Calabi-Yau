@@ -1,0 +1,137 @@
+[
+  {
+    "name": "face_mutation_befs",
+    "kind": "face_mutation_befs",
+    "mutations_per_parent": 16
+  },
+  {
+    "name": "face_mutation_befs_random128",
+    "kind": "random_pool",
+    "pool_size": 128,
+    "mutations_per_parent": 16
+  },
+  {
+    "name": "r2_top_m",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "top_m",
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_top_m_plus_rand2",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "top_m_plus_rand",
+    "rand_safeguard": 2,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_plackett_luce",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "plackett_luce",
+    "pl_ess_mult": 2.0,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_dpp_map",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "dpp",
+    "dpp_lambda": 1.0,
+    "dpp_sigma": 0.7,
+    "dpp_orth_score": false,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_dpp_orth",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "dpp",
+    "dpp_lambda": 0.5,
+    "dpp_sigma": 0.7,
+    "dpp_orth_score": true,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_kdpp",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "kdpp",
+    "pl_ess_mult": 2.0,
+    "dpp_sigma": 0.7,
+    "dpp_orth_score": false,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_kdpp_orth",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "kdpp",
+    "pl_ess_mult": 2.0,
+    "dpp_sigma": 0.7,
+    "dpp_orth_score": true,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_face_strat_c1",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "face_stratified",
+    "face_cap": 1,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_face_strat_c2",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "face_stratified",
+    "face_cap": 2,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "r2_v2_s0",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase2_train_prior.py --train --run-name r2_v2_s0 --wandb-group phase4_r2 --variant v2_circuits_pd --seed 0 --gpu 0 --cache-dir /home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/cache/r2_states --out-dir /home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/results/phase4 --ckpt-dir /home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4 --max-epochs 35 --patience 8 --lr 3e-4 --dropout 0.10 --weight-decay 5e-4 --batch-groups 12 --grad-accum 2 --global-mix-ratio 0.5"
+  },
+  {
+    "name": "r2_v2_s1",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase2_train_prior.py --train --run-name r2_v2_s1 --wandb-group phase4_r2 --variant v2_circuits_pd --seed 1 --gpu 0 --cache-dir /home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/cache/r2_states --out-dir /home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/results/phase4 --ckpt-dir /home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4 --max-epochs 35 --patience 8 --lr 3e-4 --dropout 0.10 --weight-decay 5e-4 --batch-groups 12 --grad-accum 2 --global-mix-ratio 0.5"
+  },
+  {
+    "name": "r2_v2_s2",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase2_train_prior.py --train --run-name r2_v2_s2 --wandb-group phase4_r2 --variant v2_circuits_pd --seed 2 --gpu 0 --cache-dir /home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/cache/r2_states --out-dir /home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/results/phase4 --ckpt-dir /home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4 --max-epochs 35 --patience 8 --lr 3e-4 --dropout 0.10 --weight-decay 5e-4 --batch-groups 12 --grad-accum 2 --global-mix-ratio 0.5"
+  }
+]

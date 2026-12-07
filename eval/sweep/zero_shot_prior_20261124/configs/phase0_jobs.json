@@ -1,0 +1,42 @@
+[
+  {
+    "name": "p0_v1_listnet_f0",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_listnet --fold 0 --seed 0 --gpu 0"
+  },
+  {
+    "name": "p0_v1_listnet_f1",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_listnet --fold 1 --seed 0 --gpu 0"
+  },
+  {
+    "name": "p0_v1_listnet_f2",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_listnet --fold 2 --seed 0 --gpu 0"
+  },
+  {
+    "name": "p0_v1_listnet_f3",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_listnet --fold 3 --seed 0 --gpu 0"
+  },
+  {
+    "name": "p0_v1_listnet_f4",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_listnet --fold 4 --seed 0 --gpu 0"
+  },
+  {
+    "name": "p0_v1_pairwise_f0",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_pairwise --fold 0 --seed 0 --gpu 0"
+  },
+  {
+    "name": "p0_v1_pairwise_f1",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_pairwise --fold 1 --seed 0 --gpu 0"
+  },
+  {
+    "name": "p0_v1_pairwise_f2",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_pairwise --fold 2 --seed 0 --gpu 0"
+  },
+  {
+    "name": "p0_v1_pairwise_f3",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_pairwise --fold 3 --seed 0 --gpu 0"
+  },
+  {
+    "name": "p0_v1_pairwise_f4",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --variant v1_pairwise --fold 4 --seed 0 --gpu 0"
+  }
+]

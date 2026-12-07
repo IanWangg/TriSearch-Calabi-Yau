@@ -1,0 +1,42 @@
+[
+  {
+    "name": "p1_v2_full_listnet_f0",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_listnet --fold 0 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  },
+  {
+    "name": "p1_v2_full_listnet_f1",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_listnet --fold 1 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  },
+  {
+    "name": "p1_v2_full_listnet_f2",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_listnet --fold 2 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  },
+  {
+    "name": "p1_v2_full_listnet_f3",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_listnet --fold 3 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  },
+  {
+    "name": "p1_v2_full_listnet_f4",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_listnet --fold 4 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  },
+  {
+    "name": "p1_v2_full_mse_f0",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_mse --fold 0 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  },
+  {
+    "name": "p1_v2_full_mse_f1",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_mse --fold 1 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  },
+  {
+    "name": "p1_v2_full_mse_f2",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_mse --fold 2 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  },
+  {
+    "name": "p1_v2_full_mse_f3",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_mse --fold 3 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  },
+  {
+    "name": "p1_v2_full_mse_f4",
+    "cmd": "/home/yiranwang/anaconda3/envs/sage/bin/python eval/sweep/zero_shot_prior_20261124/scripts/phase0_offline_cv.py --train --disjoint-val --out-subdir phase1 --variant v2_full_mse --fold 4 --seed 0 --gpu 0 --max-epochs 25 --patience 6 --dropout 0.10 --weight-decay 1e-3 --lr 3e-4"
+  }
+]

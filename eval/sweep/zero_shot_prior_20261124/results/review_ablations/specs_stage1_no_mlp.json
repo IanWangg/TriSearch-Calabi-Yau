@@ -1,0 +1,88 @@
+[
+  {"name": "best_first", "kind": "best_first"},
+  {"name": "cyopt_ga", "kind": "cyopt_ga"},
+  {"name": "cyopt_ga_cached", "kind": "cyopt_ga_cached"},
+  {"name": "face_mutation_befs", "kind": "face_mutation_befs", "mutations_per_parent": 16},
+  {"name": "face_mutation_befs_randomK", "kind": "random_pool", "pool_size": 128, "mutations_per_parent": 16},
+  {"name": "uniform_face_strat_c1", "kind": "random_pool", "pool_size": 128, "mutations_per_parent": 16, "selection_rule": "face_stratified", "face_cap": 1},
+  {
+    "name": "r2_top_m",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "top_m",
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_plackett_luce",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "plackett_luce",
+    "pl_ess_mult": 2.0,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_dpp_raw",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "dpp_raw",
+    "dpp_lambda": 1.0,
+    "dpp_sigma": 0.7,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_dpp_face_id",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "dpp_face_id",
+    "dpp_lambda": 1.0,
+    "dpp_sigma": 0.70,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_face_strat_c1",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "face_stratified",
+    "face_cap": 1,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  },
+  {
+    "name": "r2_dpp_map",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "dpp",
+    "dpp_lambda": 1.0,
+    "dpp_sigma": 0.7,
+    "checkpoints": [
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  }
+]

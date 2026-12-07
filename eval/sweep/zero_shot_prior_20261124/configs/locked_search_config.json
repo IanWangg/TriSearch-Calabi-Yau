@@ -1,0 +1,11 @@
+{
+  "winner_name": "top_m_plus_rand",
+  "pool_size": 128,
+  "mutations_per_parent": 16,
+  "selection_rule": "top_m_plus_rand",
+  "rand_safeguard": 2,
+  "ucb_beta": 0.5,
+  "softmax_temp": 0.5,
+  "crossover_fraction": 0.0,
+  "feas_prefilter": false
+}
