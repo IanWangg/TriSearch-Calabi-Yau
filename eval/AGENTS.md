@@ -170,6 +170,10 @@ RL value beam / BeFS 统一代表 metric + value 搜索，支持 `max_kcup` 和 
 - 批量 objective 复用 managed engine / worker，有序消费结果，通过同一个 rollout session 逐次计费与输出。先完全消费或关闭一个 geometry iterator，再提交下一个；批次统一释放活动状态，不能被一个起点提前释放。
 - visited / discovered 与 RNG 属于每个起点，不属于 runtime cache；cache 关闭不清空搜索历史。随机抽样使用派生的起点 RNG，不使用全局 Torch RNG。
 
+### 单面变异 BeFS
+
+- `face_mutation_befs` 与 `face_policy_befs` 共用单面变异 BeFS、cyopt codebook 和 population 查询计费。每次从完整 frontier 取最优父节点，默认提议 16 个不同的未见 DNA。可行子节点全部入堆，达到预算立即停止。无可行拼接的 DNA 免费拒绝并去重。模型只对可变 2-face 给出 logits，选定面内的其他 FRT 均匀采样。训练与推理使用同一搜索循环。
+
 ### cyopt genetic algorithm
 
 - `cyopt_ga` 是 population family，经 `PopulationAlgorithm.run_population` 和共享 `_PopulationContext` 计费；直接调用已安装的上游 `cyopt.GA`，不另写选择、交叉、变异或代际去重实现。支持二维面 objective `max_kcup` 和 `min_mori_cap`；后者 fitness 为原始 Mori cap 极射线数，按最小化排序，查询计费不变。

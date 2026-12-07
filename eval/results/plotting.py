@@ -22,6 +22,8 @@ ALGORITHM_STYLES = {
     "best_first": ("BeFS", "#1f77b4", "--"),
     "beam_search": ("Beam", "#17becf", "--"),
     "cyopt_ga": ("GA (cyopt)", "#e377c2", "-."),
+    "face_mutation_befs": ("Uniform face BeFS", "#1f77b4", "--"),
+    "face_policy_befs": ("Learned face BeFS", "#d62728", "-"),
     "rl_stochastic_policy": ("RL stochastic", "#d62728", "-"),
     "rl_policy_beam_search": ("RL policy beam", "#9467bd", "-"),
     "rl_value_beam_search": ("RL value beam", "#2ca02c", "-"),
@@ -144,6 +146,10 @@ def read_comparison(run_dir: str | Path) -> ComparisonData:
             if algorithm == "cyopt_ga":
                 for field in ("ga_population_size", "ga_mutation_rate", "ga_elitism", "ga_max_stalled_generations",
                               "ga_face_max_points", "ga_face_samples"):
+                    if child.spec.get(field) != data.spec.get(field):
+                        raise ValueError(f"Mismatched {field} in parallel job: {algorithm}.")
+            if algorithm in {"face_mutation_befs", "face_policy_befs"}:
+                for field in ("ga_face_max_points", "ga_face_samples", "mutations_per_parent"):
                     if child.spec.get(field) != data.spec.get(field):
                         raise ValueError(f"Mismatched {field} in parallel job: {algorithm}.")
             checkpoint = child.policy_checkpoint_sha256

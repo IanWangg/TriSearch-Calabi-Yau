@@ -61,6 +61,8 @@ class EvaluationSpec:
     two_face_state: bool = False
     two_face_encoder: str | None = None
     two_face_triangle_layers: int | None = None
+    mutations_per_parent: int = 16
+    face_policy_checkpoint: str | None = None
 
     def __post_init__(self) -> None:
         if type(self.two_face_state) is not bool:
@@ -68,7 +70,8 @@ class EvaluationSpec:
         if self.two_face_state and self.reward_function != "max_kcup":
             raise ValueError("two_face_state currently supports only max_kcup.")
         for name in ("num_polytopes", "num_starts", "transition_num_workers", "max_hot_states", "beam_width",
-                     "in_channels", "out_channels", "hidden_channels", "num_layers", "policy_max_graph_size"):
+                     "in_channels", "out_channels", "hidden_channels", "num_layers", "policy_max_graph_size",
+                     "mutations_per_parent"):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{name} must be a positive integer.")
@@ -120,6 +123,10 @@ class EvaluationSpec:
             raise ValueError("ga_mutation_rate must be finite and in [0, 1].")
         if "cyopt_ga" in self.algorithms and self.reward_function not in {"max_kcup", "min_mori_cap"}:
             raise ValueError("cyopt_ga supports max_kcup and min_mori_cap, objectives on 2-face triangulation classes.")
+        if {"face_policy_befs", "face_mutation_befs"}.intersection(self.algorithms) and self.reward_function != "max_kcup":
+            raise ValueError("Face mutation evaluation requires max_kcup.")
+        if "face_policy_befs" in self.algorithms and not self.face_policy_checkpoint:
+            raise ValueError("face_policy_befs requires face_policy_checkpoint.")
         if (set(self.algorithms) & value_search_names
                 and self.reward_function not in {"max_kcup", "min_mori_cap"}):
             raise ValueError("Metric-value search supports only max_kcup and min_mori_cap.")

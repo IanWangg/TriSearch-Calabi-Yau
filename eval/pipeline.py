@@ -5,6 +5,7 @@ from __future__ import annotations
 from argparse import Namespace
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import hashlib
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 import subprocess
@@ -14,6 +15,7 @@ import uuid
 
 from core.cy_managed_runtime import managed_rollout_runtime
 from eval.algorithm import Algorithm, RLAlgorithm, get_algorithm
+from eval.algorithm.face_mutation import FaceMutationBeFS, POLICY_BEFS, UNIFORM_BEFS
 from eval.batched_rollout import run_batched_rollouts
 from eval.policy import EvaluationPolicy, PolicyScorer
 from eval.config import EVAL_ROOT, EvaluationSpec, derive_seed
@@ -65,13 +67,20 @@ def run_evaluation(
     algorithm_options = dict(beam_width=spec.beam_width, policy_proposal_count=spec.policy_proposal_count,
                              value_discount=spec.value_discount, ga_population_size=spec.ga_population_size,
                              ga_mutation_rate=spec.ga_mutation_rate, ga_elitism=spec.ga_elitism,
-                             ga_max_stalled_generations=spec.ga_max_stalled_generations)
+                             ga_max_stalled_generations=spec.ga_max_stalled_generations,
+                             mutations_per_parent=spec.mutations_per_parent)
     for name in spec.algorithms:
         if name not in factories:
             get_algorithm(name, **algorithm_options)  # Reject misspellings before loading data.
     # Resolve checkpoint semantics before loading geometry or creating a result directory.
     if policy is None and any(name.startswith("rl_") and name not in factories for name in spec.algorithms):
         policy = EvaluationPolicy.from_spec(spec)
+    if POLICY_BEFS in spec.algorithms:
+        from core.cy_runtime_utils import resolve_training_device
+        from models.face_selection_policy import FaceSelectionPolicy
+
+        device = resolve_training_device(gpu_index=spec.gpu_index, force_cpu=spec.force_cpu)
+        face_policy, checkpoint = FaceSelectionPolicy.load(spec.face_policy_checkpoint, device)
     if getattr(policy, "requires_episode_context", False):
         from core.cy_episode_context import BEST_SO_FAR
 
@@ -101,10 +110,23 @@ def run_evaluation(
             "state_representation": "two_face_restrictions" if spec.two_face_state else "full_simplices",
         }
         writer.write_json("config", config)
+        if {UNIFORM_BEFS, POLICY_BEFS, "cyopt_ga"}.intersection(spec.algorithms):
+            (output_dir / "cyopt_encoding").mkdir()
+        if {UNIFORM_BEFS, POLICY_BEFS}.intersection(spec.algorithms):
+            config["face_mutation"] = dict(budget_tail="stop_before_next_objective_query",
+                                           expansion_unit="one_frontier_parent",
+                                           within_face_proposal="uniform_other_frt")
+            if set(spec.algorithms) <= {UNIFORM_BEFS, POLICY_BEFS, "cyopt_ga"}:
+                config["budget_tail"] = "stop_before_next_objective_query"
+            writer.write_json("config", config)
+        if POLICY_BEFS in spec.algorithms:
+            with checkpoint.open("rb") as weights:
+                config["face_policy"] = dict(checkpoint=str(checkpoint), device=str(device),
+                                             checkpoint_sha256=hashlib.file_digest(weights, "sha256").hexdigest())
+            writer.write_json("config", config)
         if "cyopt_ga" in spec.algorithms:
             from eval.algorithm.cyopt_ga import cyopt_metadata
 
-            (output_dir / "cyopt_encoding").mkdir()
             config["cyopt"] = {
                 **cyopt_metadata(), "representation": "sorted_2_face_triangulations",
                 "initial_population": "shared_start_then_uniform_dna",
@@ -120,13 +142,15 @@ def run_evaluation(
         runtime_stats, policy_stats = {}, {}
         policy_proposal_counts = {}
         value_score_definitions = {}
+        codebook_hashes = {}
         for name in spec.algorithms:
             with managed_rollout_runtime(runtime_args, create_transition_pool) as (pool, cache_bytes, register_engine):
                 collection = build_cy_rollout_collection(
                     setup.rows, include_points_interior_to_facets=False,
                     neighbor_mode="two_neighbors", transition_pool=pool,
                     two_face_state=spec.two_face_state,
-                    include_two_face_metadata=(getattr(policy, "observation_kind", spec.policy_observation_kind) == "two_face"),
+                    include_two_face_metadata=(name == POLICY_BEFS or
+                                               getattr(policy, "observation_kind", spec.policy_observation_kind) == "two_face"),
                 )
                 reward = get_reward(spec.reward_function, mori_cap_backend=spec.mori_cap_backend)
                 objective = get_objective(spec.reward_function, reward=reward)
@@ -191,18 +215,24 @@ def run_evaluation(
                     for state, algorithm, seed, start_index in zip(starts, algorithms, seeds, start_indices):
                         from eval.algorithm.cyopt_ga import CyoptEncoding, CyoptGAAlgorithm
 
-                        if isinstance(algorithm, CyoptGAAlgorithm) and spec.objective_budget:
+                        if isinstance(algorithm, (CyoptGAAlgorithm, FaceMutationBeFS)) and spec.objective_budget:
                             if encoding is None or encoding.configuration != state.configuration:
                                 encoding = CyoptEncoding(
                                     [item for item in starts if item.point_config_index == state.point_config_index],
                                     seed=derive_seed(spec.seed, "cyopt_encoding", state.point_config_index),
                                     max_points=spec.ga_face_max_points, samples=spec.ga_face_samples,
                                 )
+                                digest = encoding.metadata["codebook_sha256"]
+                                previous = codebook_hashes.setdefault(state.point_config_index, digest)
+                                if previous != digest:
+                                    raise ValueError(f"Different cyopt codebooks for polytope {state.point_config_index}.")
                                 writer.write_json(f"cyopt_encoding/polytope_{state.point_config_index}", encoding.metadata)
-                                print(f"cyopt_ga: polytope={state.point_config_index} "
+                                print(f"{name}: polytope={state.point_config_index} "
                                       f"DNA dimensions={len(encoding.bounds)} "
                                       f"face counts={[len(face) for face in encoding.metadata['face_triangulations']]}", flush=True)
                             algorithm.encoding = encoding
+                            if name == POLICY_BEFS:
+                                algorithm.policy = face_policy
                         result = run_rollout(
                             state, algorithm, engine,
                             objective_function=objective, objective_goal=goal,

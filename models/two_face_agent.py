@@ -33,11 +33,12 @@ class TriangleDualLayer(nn.Module):
         return self.norm(triangles + self.update(torch.cat((triangles, aggregated), dim=-1)))
 
 
-class TwoFaceAgent(nn.Module):
+class TwoFaceEncoder(nn.Module):
     observation_kind = "two_face"
     observation_schema_version = TWO_FACE_OBSERVATION_SCHEMA_VERSION
     subcomplex_actor_type = "two_face_deep_sets"
     value_feature_source = "two_face"
+    actor_input_blocks = 4
 
     def __init__(self, *, in_channels, out_channels=64, hidden_channels=64, num_layers=3,
                  act="silu", device="cpu", training_reward_mode=STEP_LOG_VOLUME, episode_horizon=None,
@@ -84,7 +85,7 @@ class TwoFaceAgent(nn.Module):
         self.face_mlp = _mlp(out_channels + in_channels + 1, hidden_channels, out_channels, act)
         self.phi_face = _mlp(out_channels, hidden_channels, out_channels, act)
         self.rho = _mlp(out_channels + 1, hidden_channels, out_channels, act)
-        self.actor_mlp = _mlp(4 * out_channels, hidden_channels, 1, act)
+        self.actor_mlp = _mlp(self.actor_input_blocks * out_channels, hidden_channels, 1, act)
         self.value_mlp = _mlp(out_channels, hidden_channels, 1, act)
         if self.requires_episode_context:
             self.context_mlp = _mlp(out_channels + len(CONTEXT_FIELDS), hidden_channels, out_channels, act)
@@ -120,6 +121,8 @@ class TwoFaceAgent(nn.Module):
         _, _, _, global_features, _ = self._encode(batch)
         return self.value_mlp(global_features).squeeze(-1)
 
+
+class TwoFaceAgent(TwoFaceEncoder):
     def get_value_and_logits(self, batch):
         h, z, faces, global_features, face_graph = self._encode(batch)
         value = self.value_mlp(global_features).squeeze(-1)

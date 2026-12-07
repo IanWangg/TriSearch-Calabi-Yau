@@ -272,6 +272,10 @@ class _PopulationContext:
     def remaining_budget(self):
         return self._session.remaining_budget
 
+    @property
+    def best_objective(self):
+        return self._session.best_value
+
     @contextmanager
     def generation(self, index, **metadata):
         session = self._session

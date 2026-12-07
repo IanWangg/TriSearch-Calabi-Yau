@@ -275,13 +275,41 @@ tolerances scale with the stretch. Homogeneity makes this the original c=1
 objective; successful original solves retain their existing values. OSQP and
 CVXOPT remain subsequent fallbacks if the rescaled MoSEK solves also fail.
 
+## Learned face selection in best-first search
+
+`face_mutation_befs` samples a mutable 2-face uniformly for each proposal.
+`face_policy_befs` samples it using a TriSearch two-face encoder with one logit
+per mutable face. Both draw another FRT uniformly within the chosen face,
+deduplicate DNA across the search, and put every feasible, evaluated child
+on the global objective-ranked frontier. Infeasible reconstructions are free.
+The default is 16 proposals per expanded parent and an exact query budget.
+
+Train on a local FRST samples file in the `sage` environment. One episode
+covers a complete search from one start. Each expansion receives the gain in
+best-so-far log volume. After the episode, an undiscounted Monte Carlo
+actor-critic update trains the face policy on all of its expansions.
+
+```bash
+python scripts/train_face_policy_befs.py \
+  --dataset_path data/cy/favorable_v1/train/h11_15.samples.jsonl \
+  --output_dir runs/face_policy_befs_h11_15 --objective_budget 100 \
+  --gpu_index 3 --cpu_count 2 --memory_budget_gb 8 --reserve_ram_gb 64
+```
+
+The trainer writes `latest.pth`, its architecture in `model_config.json`, and
+per-search metrics in `episodes.jsonl`. For a paired evaluation, pass
+`--algorithms face_mutation_befs face_policy_befs` and
+`--face_policy_checkpoint runs/face_policy_befs_h11_15/latest.pth`
+to `scripts/eval_cy.py` with a common setup, budget, and `--gpu_index`.
+`--mutations_per_parent` controls the proposal count in both CLIs.
+
 ## Genetic algorithm (cyopt)
 
 `cyopt_ga` calls the installed upstream `cyopt.GA`. The optional dependency was
 installed in `sage` from `/home/yiranwang/combinartorics/cyopt`, version 1.1.0,
 commit `5a9ba057180c8e5b47f72680c85269b0264e2aea`. Installation uses `pip install
 --no-deps /home/yiranwang/combinartorics/cyopt` to preserve the project's custom
-CYTools installation. Other algorithms do not require cyopt. Run metadata records
+CYTools installation. Face-mutation searches also use its DNA encoding. GA run metadata records
 the installed Python source hash, version, installation origin and available local
 source revision/status; the installed source hash identifies the actual code used.
 

@@ -40,7 +40,7 @@ def plan_parallel_resources(spec: EvaluationSpec, resources_path: str | Path) ->
         if type(memory) not in (int, float) or not math.isfinite(memory) or memory <= 0:
             raise ValueError(f"{name}.memory_budget_gb must be finite and positive.")
         gpu = requested.get("gpu_index")
-        if name in RL_ALGORITHM_NAMES and not spec.force_cpu:
+        if (name in RL_ALGORITHM_NAMES or name == "face_policy_befs") and not spec.force_cpu:
             if type(gpu) is not int or gpu < 0 or gpu in used_gpus:
                 raise ValueError("Each parallel RL algorithm needs a distinct nonnegative gpu_index.")
             used_gpus.add(gpu)
@@ -86,10 +86,10 @@ def run_parallel_evaluation(spec, setup=None, *, resources_path, output_dir=None
     print(f"Parallel benchmark: {output_dir}", flush=True)
     try:
         for name, allocation in resources.items():
-            is_rl = name in RL_ALGORITHM_NAMES
+            uses_policy = name in RL_ALGORITHM_NAMES or name == "face_policy_befs"
             child_spec = replace(spec, algorithms=(name,), transition_num_workers=allocation["transition_num_workers"],
                                  memory_budget_gb=allocation["memory_budget_gb"],
-                                 force_cpu=spec.force_cpu or not is_rl,
+                                 force_cpu=spec.force_cpu or not uses_policy,
                                  gpu_index=allocation["gpu_index"] if allocation["gpu_index"] is not None else 0)
             spec_path = output_dir / "specs" / f"{name}.json"
             _write_json_atomic(spec_path, child_spec.to_dict())
@@ -102,7 +102,7 @@ def run_parallel_evaluation(spec, setup=None, *, resources_path, output_dir=None
             for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
                              "VECLIB_MAXIMUM_THREADS", "BLIS_NUM_THREADS"):
                 environment[variable] = "1"
-            if not is_rl or spec.force_cpu:
+            if not uses_policy or spec.force_cpu:
                 environment["CUDA_VISIBLE_DEVICES"] = ""
             streams[name] = (output_dir / "logs" / f"{name}.log").open("w", encoding="utf-8")
             manifest["jobs"][name] = dict(status="running", run_dir=str(run_dir), resources=allocation,

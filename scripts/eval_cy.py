@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from eval.config import EvaluationSpec, load_evaluation_config
 from eval.algorithm import RL_ALGORITHM_NAMES
+from eval.algorithm.face_mutation import POLICY_BEFS, UNIFORM_BEFS
 
 
 def parse_args(argv=None):
@@ -26,7 +27,8 @@ def parse_args(argv=None):
     for name, help_text in required.items():
         parser.add_argument(f"--{name}", type=int, help=help_text)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--algorithms", nargs="+", choices=("random", "greedy", "best_first", "beam_search", "cyopt_ga", *RL_ALGORITHM_NAMES),
+    parser.add_argument("--algorithms", nargs="+", choices=("random", "greedy", "best_first", "beam_search", "cyopt_ga",
+                                                            UNIFORM_BEFS, POLICY_BEFS, *RL_ALGORITHM_NAMES),
                         default=["random", "greedy"])
     parser.add_argument("--beam_width", type=int, default=4,
                         help="Positive number of next-layer states retained by each beam algorithm (default: 4).")
@@ -37,6 +39,8 @@ def parse_args(argv=None):
     for name in ("ga_population_size", "ga_elitism", "ga_max_stalled_generations", "ga_face_max_points", "ga_face_samples"):
         parser.add_argument(f"--{name}", type=int, default=getattr(EvaluationSpec, name))
     parser.add_argument("--ga_mutation_rate", type=float, default=EvaluationSpec.ga_mutation_rate)
+    parser.add_argument("--mutations_per_parent", type=int, default=EvaluationSpec.mutations_per_parent)
+    parser.add_argument("--face_policy_checkpoint", help="Trained face-selection weights or checkpoint directory.")
     parser.add_argument("--policy_checkpoint", default=EvaluationSpec.policy_checkpoint,
                         help="Policy weights file or directory (latest.pth preferred).")
     from models.subcomplex_policy_config import SUPPORTED_SUBCOMPLEX_ACTOR_TYPES, SUPPORTED_TWO_FACE_ENCODERS

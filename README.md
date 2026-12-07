@@ -2,6 +2,10 @@
 
 This repository is the Calabi-Yau extraction.
 
+For training a 2-face selection policy inside complete face-mutation BeFS
+episodes and evaluating it against uniform face selection, see the
+[training and paired evaluation example](eval/README.md#learned-face-selection-in-best-first-search).
+
 ## Environment
 
 Create the project environment from the checked-in YAML. It mirrors the
