@@ -133,3 +133,13 @@ data/cy/favorable_large_v1/*.log
 /eval/sweep/zero_shot_prior_20261124/wandb/
 /eval/sweep/zero_shot_prior_20261124/**/*.pt
 /eval/sweep/zero_shot_prior_20261124/**/*.pth
+
+# Multi-objective StateSurrogate & DPP-BeFS study (min_mori_cap, max_lightest_axion_f).
+!/eval/sweep/multi_objective_prior_20261129/
+/eval/sweep/multi_objective_prior_20261129/cache/
+/eval/sweep/multi_objective_prior_20261129/checkpoints/
+/eval/sweep/multi_objective_prior_20261129/data/
+/eval/sweep/multi_objective_prior_20261129/logs/
+/eval/sweep/multi_objective_prior_20261129/wandb/
+/eval/sweep/multi_objective_prior_20261129/**/*.pt
+/eval/sweep/multi_objective_prior_20261129/**/*.pth

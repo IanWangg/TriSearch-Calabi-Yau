@@ -1,0 +1,11 @@
+{
+  "objective": "max_lightest_axion_f",
+  "h11": 30,
+  "split": "dev",
+  "within_face_cos_mean": 0.7839523649379684,
+  "within_face_cos_p25": 0.8786010859151252,
+  "within_face_cos_p75": 0.9930986245234177,
+  "cross_face_cos_mean": 0.24236853791481222,
+  "cross_face_cos_p25": -0.5067050405015918,
+  "cross_face_cos_p75": 0.9432910203019074
+}

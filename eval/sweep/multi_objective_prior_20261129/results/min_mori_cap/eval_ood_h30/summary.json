@@ -1,0 +1,758 @@
+{
+  "objective": "min_mori_cap",
+  "goal": "min",
+  "raw_label": "mori_rays",
+  "utility_label": "-mori_rays",
+  "n_starts": 20,
+  "n_polytopes": 10,
+  "budget": 500,
+  "methods": {
+    "cyopt_ga_cached": {
+      "best_raw": {
+        "mean": 32.3,
+        "ci_low": 31.6,
+        "ci_high": 33.0
+      },
+      "best_utility": {
+        "mean": -32.3,
+        "ci_low": -33.05,
+        "ci_high": -31.6
+      },
+      "gain_utility": {
+        "mean": 36.0,
+        "ci_low": 30.098750000000003,
+        "ci_high": 41.30124999999999
+      },
+      "curve_raw": {
+        "0": {
+          "mean": 68.3,
+          "ci_low": 61.5475,
+          "ci_high": 73.9
+        },
+        "50": {
+          "mean": 39.45,
+          "ci_low": 37.1,
+          "ci_high": 42.0
+        },
+        "100": {
+          "mean": 38.15,
+          "ci_low": 36.2,
+          "ci_high": 40.25
+        },
+        "250": {
+          "mean": 34.6,
+          "ci_low": 33.2,
+          "ci_high": 36.05
+        },
+        "500": {
+          "mean": 32.3,
+          "ci_low": 31.55,
+          "ci_high": 33.05
+        }
+      },
+      "curve_utility": {
+        "0": {
+          "mean": -68.3,
+          "ci_low": -73.9,
+          "ci_high": -61.547500000000014
+        },
+        "50": {
+          "mean": -39.45,
+          "ci_low": -42.0,
+          "ci_high": -37.1
+        },
+        "100": {
+          "mean": -38.15,
+          "ci_low": -40.25,
+          "ci_high": -36.2
+        },
+        "250": {
+          "mean": -34.6,
+          "ci_low": -36.05,
+          "ci_high": -33.2
+        },
+        "500": {
+          "mean": -32.3,
+          "ci_low": -33.05,
+          "ci_high": -31.55
+        }
+      },
+      "mean_queries": 500.0,
+      "mean_wall_sec": 13879.28715,
+      "mean_score_sec": 0.0,
+      "symdiff_p50": null,
+      "symdiff_p90": null,
+      "mean_unique_faces_per_gen": null,
+      "vs": {
+        "face_mutation_befs": {
+          "utility_diff": {
+            "mean": -1.2,
+            "ci_low": -1.75,
+            "ci_high": -0.65
+          },
+          "raw_diff": {
+            "mean": 1.2,
+            "ci_low": 0.65,
+            "ci_high": 1.75
+          },
+          "start_wtl": [
+            2,
+            4,
+            14
+          ],
+          "poly_wtl": [
+            0,
+            2,
+            8
+          ]
+        },
+        "r2_top_m": {
+          "utility_diff": {
+            "mean": -0.85,
+            "ci_low": -1.7,
+            "ci_high": 0.1
+          },
+          "raw_diff": {
+            "mean": 0.85,
+            "ci_low": -0.1,
+            "ci_high": 1.7
+          },
+          "start_wtl": [
+            3,
+            3,
+            14
+          ],
+          "poly_wtl": [
+            2,
+            0,
+            8
+          ]
+        },
+        "surrogate_befs_r2_ens3": {
+          "utility_diff": {
+            "mean": -1.35,
+            "ci_low": -1.95,
+            "ci_high": -0.8
+          },
+          "raw_diff": {
+            "mean": 1.35,
+            "ci_low": 0.75,
+            "ci_high": 1.901249999999993
+          },
+          "start_wtl": [
+            1,
+            3,
+            16
+          ],
+          "poly_wtl": [
+            0,
+            2,
+            8
+          ]
+        }
+      }
+    },
+    "face_mutation_befs": {
+      "best_raw": {
+        "mean": 31.1,
+        "ci_low": 30.55,
+        "ci_high": 31.8
+      },
+      "best_utility": {
+        "mean": -31.1,
+        "ci_low": -31.8,
+        "ci_high": -30.5
+      },
+      "gain_utility": {
+        "mean": 37.2,
+        "ci_low": 31.2,
+        "ci_high": 42.90124999999999
+      },
+      "curve_raw": {
+        "0": {
+          "mean": 68.3,
+          "ci_low": 61.5475,
+          "ci_high": 73.9
+        },
+        "50": {
+          "mean": 42.25,
+          "ci_low": 40.4,
+          "ci_high": 44.25
+        },
+        "100": {
+          "mean": 35.9,
+          "ci_low": 34.7,
+          "ci_high": 36.95
+        },
+        "250": {
+          "mean": 32.25,
+          "ci_low": 31.45,
+          "ci_high": 33.3
+        },
+        "500": {
+          "mean": 31.1,
+          "ci_low": 30.55,
+          "ci_high": 31.8
+        }
+      },
+      "curve_utility": {
+        "0": {
+          "mean": -68.3,
+          "ci_low": -73.9,
+          "ci_high": -61.547500000000014
+        },
+        "50": {
+          "mean": -42.25,
+          "ci_low": -44.25,
+          "ci_high": -40.4
+        },
+        "100": {
+          "mean": -35.9,
+          "ci_low": -36.95,
+          "ci_high": -34.7
+        },
+        "250": {
+          "mean": -32.25,
+          "ci_low": -33.3,
+          "ci_high": -31.45
+        },
+        "500": {
+          "mean": -31.1,
+          "ci_low": -31.8,
+          "ci_high": -30.55
+        }
+      },
+      "mean_queries": 500.0,
+      "mean_wall_sec": 12657.096000000001,
+      "mean_score_sec": 0.0,
+      "symdiff_p50": 5.2,
+      "symdiff_p90": 12.010000000000002,
+      "mean_unique_faces_per_gen": null,
+      "vs": {
+        "cyopt_ga_cached": {
+          "utility_diff": {
+            "mean": 1.2,
+            "ci_low": 0.65,
+            "ci_high": 1.75
+          },
+          "raw_diff": {
+            "mean": -1.2,
+            "ci_low": -1.75,
+            "ci_high": -0.65
+          },
+          "start_wtl": [
+            14,
+            4,
+            2
+          ],
+          "poly_wtl": [
+            8,
+            2,
+            0
+          ]
+        },
+        "r2_top_m": {
+          "utility_diff": {
+            "mean": 0.35,
+            "ci_low": -0.4,
+            "ci_high": 1.3
+          },
+          "raw_diff": {
+            "mean": -0.35,
+            "ci_low": -1.25,
+            "ci_high": 0.4
+          },
+          "start_wtl": [
+            7,
+            8,
+            5
+          ],
+          "poly_wtl": [
+            5,
+            1,
+            4
+          ]
+        },
+        "surrogate_befs_r2_ens3": {
+          "utility_diff": {
+            "mean": -0.15,
+            "ci_low": -0.6,
+            "ci_high": 0.25
+          },
+          "raw_diff": {
+            "mean": 0.15,
+            "ci_low": -0.25,
+            "ci_high": 0.55
+          },
+          "start_wtl": [
+            6,
+            6,
+            8
+          ],
+          "poly_wtl": [
+            3,
+            2,
+            5
+          ]
+        }
+      }
+    },
+    "r2_top_m": {
+      "best_raw": {
+        "mean": 31.45,
+        "ci_low": 30.4,
+        "ci_high": 32.55
+      },
+      "best_utility": {
+        "mean": -31.45,
+        "ci_low": -32.7,
+        "ci_high": -30.4
+      },
+      "gain_utility": {
+        "mean": 36.85,
+        "ci_low": 30.8475,
+        "ci_high": 42.5
+      },
+      "curve_raw": {
+        "0": {
+          "mean": 68.3,
+          "ci_low": 61.5475,
+          "ci_high": 73.9
+        },
+        "50": {
+          "mean": 39.0,
+          "ci_low": 36.25,
+          "ci_high": 41.9
+        },
+        "100": {
+          "mean": 33.2,
+          "ci_low": 31.95,
+          "ci_high": 34.65
+        },
+        "250": {
+          "mean": 31.8,
+          "ci_low": 30.6,
+          "ci_high": 33.25
+        },
+        "500": {
+          "mean": 31.45,
+          "ci_low": 30.35,
+          "ci_high": 32.7
+        }
+      },
+      "curve_utility": {
+        "0": {
+          "mean": -68.3,
+          "ci_low": -73.9,
+          "ci_high": -61.547500000000014
+        },
+        "50": {
+          "mean": -39.0,
+          "ci_low": -41.9,
+          "ci_high": -36.25
+        },
+        "100": {
+          "mean": -33.2,
+          "ci_low": -34.65,
+          "ci_high": -31.95
+        },
+        "250": {
+          "mean": -31.8,
+          "ci_low": -33.25,
+          "ci_high": -30.6
+        },
+        "500": {
+          "mean": -31.45,
+          "ci_low": -32.7,
+          "ci_high": -30.35
+        }
+      },
+      "mean_queries": 500.0,
+      "mean_wall_sec": 13390.312149999998,
+      "mean_score_sec": 8.242700000000001,
+      "symdiff_p50": 6.6,
+      "symdiff_p90": 13.6,
+      "mean_unique_faces_per_gen": 7.335800000000001,
+      "vs": {
+        "face_mutation_befs": {
+          "utility_diff": {
+            "mean": -0.35,
+            "ci_low": -1.3,
+            "ci_high": 0.4
+          },
+          "raw_diff": {
+            "mean": 0.35,
+            "ci_low": -0.4,
+            "ci_high": 1.25
+          },
+          "start_wtl": [
+            5,
+            8,
+            7
+          ],
+          "poly_wtl": [
+            4,
+            1,
+            5
+          ]
+        },
+        "cyopt_ga_cached": {
+          "utility_diff": {
+            "mean": 0.85,
+            "ci_low": -0.1,
+            "ci_high": 1.7
+          },
+          "raw_diff": {
+            "mean": -0.85,
+            "ci_low": -1.7,
+            "ci_high": 0.1
+          },
+          "start_wtl": [
+            14,
+            3,
+            3
+          ],
+          "poly_wtl": [
+            8,
+            0,
+            2
+          ]
+        },
+        "surrogate_befs_r2_ens3": {
+          "utility_diff": {
+            "mean": -0.5,
+            "ci_low": -1.3,
+            "ci_high": 0.05
+          },
+          "raw_diff": {
+            "mean": 0.5,
+            "ci_low": -0.05,
+            "ci_high": 1.2
+          },
+          "start_wtl": [
+            2,
+            13,
+            5
+          ],
+          "poly_wtl": [
+            2,
+            4,
+            4
+          ]
+        }
+      }
+    },
+    "surrogate_befs_r2_ens3": {
+      "best_raw": {
+        "mean": 30.95,
+        "ci_low": 30.4,
+        "ci_high": 31.6
+      },
+      "best_utility": {
+        "mean": -30.95,
+        "ci_low": -31.6,
+        "ci_high": -30.4
+      },
+      "gain_utility": {
+        "mean": 37.35,
+        "ci_low": 31.19875,
+        "ci_high": 43.10124999999999
+      },
+      "curve_raw": {
+        "0": {
+          "mean": 68.3,
+          "ci_low": 61.5475,
+          "ci_high": 73.9
+        },
+        "50": {
+          "mean": 39.0,
+          "ci_low": 36.75,
+          "ci_high": 41.4
+        },
+        "100": {
+          "mean": 33.65,
+          "ci_low": 32.1,
+          "ci_high": 35.30124999999999
+        },
+        "250": {
+          "mean": 31.4,
+          "ci_low": 30.55,
+          "ci_high": 32.4
+        },
+        "500": {
+          "mean": 30.95,
+          "ci_low": 30.4,
+          "ci_high": 31.6
+        }
+      },
+      "curve_utility": {
+        "0": {
+          "mean": -68.3,
+          "ci_low": -73.9,
+          "ci_high": -61.547500000000014
+        },
+        "50": {
+          "mean": -39.0,
+          "ci_low": -41.4,
+          "ci_high": -36.75
+        },
+        "100": {
+          "mean": -33.65,
+          "ci_low": -35.301249999999996,
+          "ci_high": -32.1
+        },
+        "250": {
+          "mean": -31.4,
+          "ci_low": -32.4,
+          "ci_high": -30.55
+        },
+        "500": {
+          "mean": -30.95,
+          "ci_low": -31.6,
+          "ci_high": -30.4
+        }
+      },
+      "mean_queries": 500.0,
+      "mean_wall_sec": 13420.0321,
+      "mean_score_sec": 7.756800000000001,
+      "symdiff_p50": 6.7,
+      "symdiff_p90": 13.410000000000002,
+      "mean_unique_faces_per_gen": 7.517150000000001,
+      "vs": {
+        "face_mutation_befs": {
+          "utility_diff": {
+            "mean": 0.15,
+            "ci_low": -0.25,
+            "ci_high": 0.6
+          },
+          "raw_diff": {
+            "mean": -0.15,
+            "ci_low": -0.55,
+            "ci_high": 0.25
+          },
+          "start_wtl": [
+            8,
+            6,
+            6
+          ],
+          "poly_wtl": [
+            5,
+            2,
+            3
+          ]
+        },
+        "cyopt_ga_cached": {
+          "utility_diff": {
+            "mean": 1.35,
+            "ci_low": 0.8,
+            "ci_high": 1.95
+          },
+          "raw_diff": {
+            "mean": -1.35,
+            "ci_low": -1.9012499999999999,
+            "ci_high": -0.75
+          },
+          "start_wtl": [
+            16,
+            3,
+            1
+          ],
+          "poly_wtl": [
+            8,
+            2,
+            0
+          ]
+        },
+        "r2_top_m": {
+          "utility_diff": {
+            "mean": 0.5,
+            "ci_low": -0.05,
+            "ci_high": 1.3
+          },
+          "raw_diff": {
+            "mean": -0.5,
+            "ci_low": -1.2,
+            "ci_high": 0.05
+          },
+          "start_wtl": [
+            5,
+            13,
+            2
+          ],
+          "poly_wtl": [
+            4,
+            4,
+            2
+          ]
+        }
+      }
+    },
+    "r2_dpp_map": {
+      "best_raw": {
+        "mean": 31.35,
+        "ci_low": 30.65,
+        "ci_high": 32.3
+      },
+      "best_utility": {
+        "mean": -31.35,
+        "ci_low": -32.3,
+        "ci_high": -30.65
+      },
+      "gain_utility": {
+        "mean": 36.95,
+        "ci_low": 30.94875,
+        "ci_high": 42.65
+      },
+      "curve_raw": {
+        "0": {
+          "mean": 68.3,
+          "ci_low": 61.5475,
+          "ci_high": 73.9
+        },
+        "50": {
+          "mean": 40.95,
+          "ci_low": 38.35,
+          "ci_high": 43.50124999999999
+        },
+        "100": {
+          "mean": 34.75,
+          "ci_low": 33.6,
+          "ci_high": 36.05
+        },
+        "250": {
+          "mean": 31.85,
+          "ci_low": 30.85,
+          "ci_high": 33.15
+        },
+        "500": {
+          "mean": 31.35,
+          "ci_low": 30.65,
+          "ci_high": 32.3
+        }
+      },
+      "curve_utility": {
+        "0": {
+          "mean": -68.3,
+          "ci_low": -73.9,
+          "ci_high": -61.547500000000014
+        },
+        "50": {
+          "mean": -40.95,
+          "ci_low": -43.50125,
+          "ci_high": -38.35
+        },
+        "100": {
+          "mean": -34.75,
+          "ci_low": -36.05,
+          "ci_high": -33.6
+        },
+        "250": {
+          "mean": -31.85,
+          "ci_low": -33.15,
+          "ci_high": -30.85
+        },
+        "500": {
+          "mean": -31.35,
+          "ci_low": -32.3,
+          "ci_high": -30.65
+        }
+      },
+      "mean_queries": 500.0,
+      "mean_wall_sec": 12612.31835,
+      "mean_score_sec": 7.760949999999999,
+      "symdiff_p50": 6.3,
+      "symdiff_p90": 13.210000000000003,
+      "mean_unique_faces_per_gen": 8.05305,
+      "vs": {
+        "face_mutation_befs": {
+          "utility_diff": {
+            "mean": -0.25,
+            "ci_low": -0.8,
+            "ci_high": 0.3
+          },
+          "raw_diff": {
+            "mean": 0.25,
+            "ci_low": -0.3,
+            "ci_high": 0.75
+          },
+          "start_wtl": [
+            6,
+            6,
+            8
+          ],
+          "poly_wtl": [
+            2,
+            3,
+            5
+          ]
+        },
+        "cyopt_ga_cached": {
+          "utility_diff": {
+            "mean": 0.95,
+            "ci_low": 0.4,
+            "ci_high": 1.55
+          },
+          "raw_diff": {
+            "mean": -0.95,
+            "ci_low": -1.55,
+            "ci_high": -0.4
+          },
+          "start_wtl": [
+            14,
+            2,
+            4
+          ],
+          "poly_wtl": [
+            8,
+            1,
+            1
+          ]
+        },
+        "r2_top_m": {
+          "utility_diff": {
+            "mean": 0.1,
+            "ci_low": -0.6,
+            "ci_high": 0.95
+          },
+          "raw_diff": {
+            "mean": -0.1,
+            "ci_low": -0.95,
+            "ci_high": 0.6
+          },
+          "start_wtl": [
+            6,
+            7,
+            7
+          ],
+          "poly_wtl": [
+            2,
+            3,
+            5
+          ]
+        },
+        "surrogate_befs_r2_ens3": {
+          "utility_diff": {
+            "mean": -0.4,
+            "ci_low": -0.85,
+            "ci_high": 0.05
+          },
+          "raw_diff": {
+            "mean": 0.4,
+            "ci_low": -0.05,
+            "ci_high": 0.85
+          },
+          "start_wtl": [
+            3,
+            10,
+            7
+          ],
+          "poly_wtl": [
+            2,
+            1,
+            7
+          ]
+        }
+      }
+    }
+  }
+}

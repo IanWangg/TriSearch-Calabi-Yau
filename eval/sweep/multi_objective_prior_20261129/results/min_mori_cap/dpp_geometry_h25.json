@@ -1,0 +1,11 @@
+{
+  "objective": "min_mori_cap",
+  "h11": 25,
+  "split": "dev",
+  "within_face_cos_mean": 0.5943919613514921,
+  "within_face_cos_p25": 0.3579967556099261,
+  "within_face_cos_p75": 0.9909805994720817,
+  "cross_face_cos_mean": 0.21281526366958117,
+  "cross_face_cos_p25": -0.5935905029752102,
+  "cross_face_cos_p75": 0.9518077647355687
+}
