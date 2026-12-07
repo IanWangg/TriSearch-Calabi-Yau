@@ -1,0 +1,102 @@
+{
+ "params": {
+  "mode": "train",
+  "starts": 4,
+  "min_starts": 3,
+  "seed": 0,
+  "fast_pool": 20,
+  "fair_pool": 10,
+  "fair_timeout": 60.0,
+  "walks": 20,
+  "walk_min": 10,
+  "walk_max": 30,
+  "walk_time_limit": 120.0,
+  "ntfe_time_limit": 300.0,
+  "ntfe_upper_bound_limit": 600000,
+  "skip_ntfe_enumeration": true
+ },
+ "polytopes_file": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/train/polytopes_h11_35.jsonl",
+ "wall_seconds": 1827.2804584503174,
+ "num_workers": 6,
+ "polytopes_in": 60,
+ "polytopes_kept": 60,
+ "dropped_polytopes": [],
+ "starts_total": 240,
+ "starts_per_polytope": {
+  "n": 60,
+  "mean": 4.0,
+  "median": 4.0,
+  "min": 4.0,
+  "max": 4.0
+ },
+ "distinct_two_face_classes_per_polytope": {
+  "n": 60,
+  "mean": 4.0,
+  "median": 4.0,
+  "min": 4.0,
+  "max": 4.0
+ },
+ "pairwise_two_face_distance": {
+  "n": 360,
+  "mean": 10.855555555555556,
+  "median": 11.0,
+  "min": 1.0,
+  "max": 22.0
+ },
+ "pairwise_two_face_distance_fraction": {
+  "n": 360,
+  "mean": 0.24471015802248017,
+  "median": 0.25,
+  "min": 0.021739130434782608,
+  "max": 0.4523809523809524
+ },
+ "kcup_log_volume_spread_within_polytope": {
+  "n": 60,
+  "mean": 2.474422773354807,
+  "median": 2.384539032335651,
+  "min": 0.4008102624983092,
+  "max": 6.272690182459906
+ },
+ "kcup_log_volume": {
+  "n": 240,
+  "mean": 12.388617804624396,
+  "median": 12.182444255483244,
+  "min": 8.027367749314411,
+  "max": 18.027311420183473
+ },
+ "samplers": {
+  "fast": 117,
+  "walk": 123
+ },
+ "ntfe_complete_fraction": 0.0,
+ "ntfe_count": null,
+ "seconds_per_polytope": {
+  "n": 60,
+  "mean": 178.2369037558155,
+  "median": 190.0921685515059,
+  "min": 144.02607286698185,
+  "max": 198.61162993698963
+ },
+ "vertex_count_distribution": {
+  "11": 1,
+  "12": 1,
+  "13": 3,
+  "14": 4,
+  "15": 10,
+  "16": 5,
+  "17": 13,
+  "18": 4,
+  "19": 7,
+  "20": 4,
+  "21": 4,
+  "22": 2,
+  "23": 1,
+  "27": 1
+ },
+ "dropped_starts": {
+  "not_frst": 0,
+  "no_two_neighbors": 0,
+  "kcup_failed": 0
+ },
+ "errors": []
+}

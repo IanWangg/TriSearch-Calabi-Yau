@@ -1,0 +1,98 @@
+{
+ "params": {
+  "mode": "train",
+  "starts": 4,
+  "min_starts": 3,
+  "seed": 0,
+  "fast_pool": 20,
+  "fair_pool": 10,
+  "fair_timeout": 60.0,
+  "walks": 20,
+  "walk_min": 10,
+  "walk_max": 30,
+  "walk_time_limit": 120.0,
+  "ntfe_time_limit": 300.0,
+  "ntfe_upper_bound_limit": 600000,
+  "skip_ntfe_enumeration": true
+ },
+ "polytopes_file": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/train/polytopes_h11_45.jsonl",
+ "wall_seconds": 2035.0779333114624,
+ "num_workers": 6,
+ "polytopes_in": 60,
+ "polytopes_kept": 60,
+ "dropped_polytopes": [],
+ "starts_total": 240,
+ "starts_per_polytope": {
+  "n": 60,
+  "mean": 4.0,
+  "median": 4.0,
+  "min": 4.0,
+  "max": 4.0
+ },
+ "distinct_two_face_classes_per_polytope": {
+  "n": 60,
+  "mean": 4.0,
+  "median": 4.0,
+  "min": 4.0,
+  "max": 4.0
+ },
+ "pairwise_two_face_distance": {
+  "n": 360,
+  "mean": 9.988888888888889,
+  "median": 10.0,
+  "min": 1.0,
+  "max": 19.0
+ },
+ "pairwise_two_face_distance_fraction": {
+  "n": 360,
+  "mean": 0.23505506907868273,
+  "median": 0.24390243902439024,
+  "min": 0.020833333333333332,
+  "max": 0.5142857142857142
+ },
+ "kcup_log_volume_spread_within_polytope": {
+  "n": 60,
+  "mean": 2.2755669388224105,
+  "median": 2.101741319831044,
+  "min": 0.7699321568358783,
+  "max": 4.6569446391446085
+ },
+ "kcup_log_volume": {
+  "n": 240,
+  "mean": 13.940461839850519,
+  "median": 13.833990151198055,
+  "min": 9.667096227648477,
+  "max": 20.47140321511513
+ },
+ "samplers": {
+  "fast": 120,
+  "walk": 120
+ },
+ "ntfe_complete_fraction": 0.0,
+ "ntfe_count": null,
+ "seconds_per_polytope": {
+  "n": 60,
+  "mean": 195.6966729545825,
+  "median": 199.07979222900758,
+  "min": 159.05261614298797,
+  "max": 220.71446473000105
+ },
+ "vertex_count_distribution": {
+  "12": 1,
+  "13": 3,
+  "14": 7,
+  "15": 8,
+  "16": 13,
+  "17": 8,
+  "18": 4,
+  "19": 10,
+  "20": 4,
+  "21": 2
+ },
+ "dropped_starts": {
+  "not_frst": 0,
+  "no_two_neighbors": 0,
+  "kcup_failed": 0
+ },
+ "errors": []
+}

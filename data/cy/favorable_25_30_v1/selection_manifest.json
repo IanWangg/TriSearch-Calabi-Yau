@@ -1,0 +1,209 @@
+{
+ "repo_id": "calabi-yau-data/polytopes-4d",
+ "revision": "60c0e119a03608418df538191f65da3f43b5b819",
+ "seed": 20261124,
+ "exclusions": {
+  "sources": [
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/train/polytopes_h11_15.jsonl",
+    "polytopes": 3000
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/train/polytopes_h11_20.jsonl",
+    "polytopes": 1000
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/dev/polytopes_h11_15.jsonl",
+    "polytopes": 30
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/dev/polytopes_h11_20.jsonl",
+    "polytopes": 30
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/test/polytopes_h11_25.jsonl",
+    "polytopes": 30
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/test/polytopes_h11_30.jsonl",
+    "polytopes": 30
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/train/polytopes_h11_35.jsonl",
+    "polytopes": 60
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/train/polytopes_h11_40.jsonl",
+    "polytopes": 60
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/train/polytopes_h11_45.jsonl",
+    "polytopes": 60
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/train/polytopes_h11_50.jsonl",
+    "polytopes": 60
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/dev/polytopes_h11_35.jsonl",
+    "polytopes": 15
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/dev/polytopes_h11_40.jsonl",
+    "polytopes": 15
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/dev/polytopes_h11_45.jsonl",
+    "polytopes": 15
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/dev/polytopes_h11_50.jsonl",
+    "polytopes": 15
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/runs/face_mutation_20261104/setups/seed0_p10_s3/setup.json",
+    "polytopes": 10
+   }
+  ],
+  "hull_keys": 4430,
+  "source_ids": 4420
+ },
+ "buckets": {
+  "25": {
+   "candidates_examined": 201,
+   "rejected": {
+    "h11_mismatch": 0,
+    "not_favorable": 78,
+    "duplicate": 0,
+    "excluded": 0
+   },
+   "eligible_rows": 16493690,
+   "exclusion_check": {
+    "accepted": 120,
+    "matching_hull_key": 0,
+    "matching_source_id": 0
+   },
+   "outputs": {
+    "train": {
+     "path": "train/polytopes_h11_25.jsonl",
+     "count": 100
+    },
+    "dev": {
+     "path": "dev/polytopes_h11_25.jsonl",
+     "count": 20
+    }
+   },
+   "vertex_count_of_selected": {
+    "10": 1,
+    "12": 2,
+    "13": 3,
+    "14": 8,
+    "15": 19,
+    "16": 22,
+    "17": 14,
+    "18": 13,
+    "19": 19,
+    "20": 9,
+    "21": 7,
+    "22": 1,
+    "23": 2
+   },
+   "h12_rows_per_vertex_file": {
+    "05": 16,
+    "06": 437,
+    "07": 3648,
+    "08": 18381,
+    "09": 67669,
+    "10": 193441,
+    "11": 447591,
+    "12": 830795,
+    "13": 1297688,
+    "14": 1788755,
+    "15": 2182385,
+    "16": 2370513,
+    "17": 2287851,
+    "18": 1944855,
+    "19": 1413784,
+    "20": 881898,
+    "21": 465669,
+    "22": 201027,
+    "23": 72232,
+    "24": 20934,
+    "25": 5152,
+    "26": 844,
+    "27": 110,
+    "28": 13,
+    "29": 2
+   }
+  },
+  "30": {
+   "candidates_examined": 192,
+   "rejected": {
+    "h11_mismatch": 0,
+    "not_favorable": 72,
+    "duplicate": 0,
+    "excluded": 0
+   },
+   "eligible_rows": 15912795,
+   "exclusion_check": {
+    "accepted": 120,
+    "matching_hull_key": 0,
+    "matching_source_id": 0
+   },
+   "outputs": {
+    "train": {
+     "path": "train/polytopes_h11_30.jsonl",
+     "count": 100
+    },
+    "dev": {
+     "path": "dev/polytopes_h11_30.jsonl",
+     "count": 20
+    }
+   },
+   "vertex_count_of_selected": {
+    "11": 1,
+    "12": 1,
+    "13": 6,
+    "14": 7,
+    "15": 9,
+    "16": 21,
+    "17": 25,
+    "18": 15,
+    "19": 12,
+    "20": 11,
+    "21": 5,
+    "22": 6,
+    "24": 1
+   },
+   "h12_rows_per_vertex_file": {
+    "05": 10,
+    "06": 326,
+    "07": 2857,
+    "08": 15151,
+    "09": 56510,
+    "10": 164283,
+    "11": 380264,
+    "12": 721312,
+    "13": 1144348,
+    "14": 1569973,
+    "15": 1937511,
+    "16": 2167846,
+    "17": 2164540,
+    "18": 1924733,
+    "19": 1505687,
+    "20": 1023765,
+    "21": 608453,
+    "22": 313077,
+    "23": 138363,
+    "24": 52988,
+    "25": 16762,
+    "26": 4730,
+    "27": 1046,
+    "28": 216,
+    "29": 42,
+    "30": 2
+   }
+  }
+ },
+ "created_at": "2026-11-25T01:37:23.737797+00:00"
+}

@@ -1,0 +1,99 @@
+{
+ "params": {
+  "mode": "train",
+  "starts": 4,
+  "min_starts": 3,
+  "seed": 0,
+  "fast_pool": 20,
+  "fair_pool": 10,
+  "fair_timeout": 60.0,
+  "walks": 20,
+  "walk_min": 10,
+  "walk_max": 30,
+  "walk_time_limit": 120.0,
+  "ntfe_time_limit": 300.0,
+  "ntfe_upper_bound_limit": 600000,
+  "skip_ntfe_enumeration": true
+ },
+ "polytopes_file": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/train/polytopes_h11_50.jsonl",
+ "wall_seconds": 2068.4661457538605,
+ "num_workers": 6,
+ "polytopes_in": 60,
+ "polytopes_kept": 60,
+ "dropped_polytopes": [],
+ "starts_total": 240,
+ "starts_per_polytope": {
+  "n": 60,
+  "mean": 4.0,
+  "median": 4.0,
+  "min": 4.0,
+  "max": 4.0
+ },
+ "distinct_two_face_classes_per_polytope": {
+  "n": 60,
+  "mean": 4.0,
+  "median": 4.0,
+  "min": 4.0,
+  "max": 4.0
+ },
+ "pairwise_two_face_distance": {
+  "n": 360,
+  "mean": 10.127777777777778,
+  "median": 10.0,
+  "min": 1.0,
+  "max": 20.0
+ },
+ "pairwise_two_face_distance_fraction": {
+  "n": 360,
+  "mean": 0.23903515487745552,
+  "median": 0.24324324324324326,
+  "min": 0.0196078431372549,
+  "max": 0.5263157894736842
+ },
+ "kcup_log_volume_spread_within_polytope": {
+  "n": 60,
+  "mean": 2.291260722286106,
+  "median": 2.1471132038200613,
+  "min": 0.5773563850035117,
+  "max": 4.680504651454802
+ },
+ "kcup_log_volume": {
+  "n": 240,
+  "mean": 14.323205483971652,
+  "median": 14.260326313168832,
+  "min": 9.860028392551166,
+  "max": 19.311476729644422
+ },
+ "samplers": {
+  "fast": 118,
+  "walk": 122
+ },
+ "ntfe_complete_fraction": 0.0,
+ "ntfe_count": null,
+ "seconds_per_polytope": {
+  "n": 60,
+  "mean": 202.1897075849493,
+  "median": 205.6628940575174,
+  "min": 160.51917528299964,
+  "max": 218.98078613501275
+ },
+ "vertex_count_distribution": {
+  "12": 1,
+  "13": 4,
+  "14": 7,
+  "15": 9,
+  "16": 7,
+  "17": 7,
+  "18": 11,
+  "19": 7,
+  "20": 5,
+  "21": 1,
+  "24": 1
+ },
+ "dropped_starts": {
+  "not_frst": 0,
+  "no_two_neighbors": 0,
+  "kcup_failed": 0
+ },
+ "errors": []
+}

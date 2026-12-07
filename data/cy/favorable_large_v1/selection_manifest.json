@@ -1,0 +1,327 @@
+{
+ "repo_id": "calabi-yau-data/polytopes-4d",
+ "revision": "60c0e119a03608418df538191f65da3f43b5b819",
+ "seed": 20261104,
+ "splits": [
+  "train:35:60",
+  "dev:35:15",
+  "train:40:60",
+  "dev:40:15",
+  "train:45:60",
+  "dev:45:15",
+  "train:50:60",
+  "dev:50:15"
+ ],
+ "exclude_first_source_order": 2000,
+ "selection": "uniform over h12==h11 rows of all vertex-count files, then CYTools h11(N) and favorable check; accepted polytopes shuffled and cut into splits",
+ "exclusions": {
+  "sources": [
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/train/polytopes_h11_15.jsonl",
+    "polytopes": 3000
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/train/polytopes_h11_20.jsonl",
+    "polytopes": 1000
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/dev/polytopes_h11_15.jsonl",
+    "polytopes": 30
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/dev/polytopes_h11_20.jsonl",
+    "polytopes": 30
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/test/polytopes_h11_25.jsonl",
+    "polytopes": 30
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/test/polytopes_h11_30.jsonl",
+    "polytopes": 30
+   },
+   {
+    "path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/runs/face_mutation_20261104/setups/seed0_p10_s3/setup.json",
+    "polytopes": 10
+   }
+  ],
+  "hull_keys": 4130,
+  "source_ids": 4120,
+  "match_rule": "convex-hull vertex set (scipy ConvexHull on the listed lattice points), or source_id equality"
+ },
+ "buckets": {
+  "35": {
+   "candidates_examined": 135,
+   "rejected": {
+    "h11_mismatch": 0,
+    "not_favorable": 55,
+    "duplicate": 0,
+    "excluded_prior": 0
+   },
+   "eligible_rows": 12953936,
+   "exclusion_check": {
+    "accepted": 75,
+    "accepted_matching_excluded_hull_key": 0,
+    "accepted_matching_excluded_source_id": 0
+   },
+   "outputs": {
+    "train": {
+     "path": "train/polytopes_h11_35.jsonl",
+     "count": 60
+    },
+    "dev": {
+     "path": "dev/polytopes_h11_35.jsonl",
+     "count": 15
+    }
+   },
+   "vertex_count_of_selected": {
+    "11": 1,
+    "12": 1,
+    "13": 3,
+    "14": 5,
+    "15": 12,
+    "16": 7,
+    "17": 16,
+    "18": 7,
+    "19": 9,
+    "20": 5,
+    "21": 5,
+    "22": 2,
+    "23": 1,
+    "27": 1
+   },
+   "h12_rows_per_vertex_file": {
+    "05": 29,
+    "06": 362,
+    "07": 2697,
+    "08": 12941,
+    "09": 46601,
+    "10": 132931,
+    "11": 307777,
+    "12": 589046,
+    "13": 936087,
+    "14": 1281630,
+    "15": 1568116,
+    "16": 1750431,
+    "17": 1747805,
+    "18": 1552794,
+    "19": 1215475,
+    "20": 836033,
+    "21": 505435,
+    "22": 270226,
+    "23": 125100,
+    "24": 49942,
+    "25": 17453,
+    "26": 5246,
+    "27": 1424,
+    "28": 273,
+    "29": 71,
+    "30": 9,
+    "31": 1,
+    "33": 1
+   }
+  },
+  "40": {
+   "candidates_examined": 113,
+   "rejected": {
+    "h11_mismatch": 0,
+    "not_favorable": 38,
+    "duplicate": 0,
+    "excluded_prior": 0
+   },
+   "eligible_rows": 9618216,
+   "exclusion_check": {
+    "accepted": 75,
+    "accepted_matching_excluded_hull_key": 0,
+    "accepted_matching_excluded_source_id": 0
+   },
+   "outputs": {
+    "train": {
+     "path": "train/polytopes_h11_40.jsonl",
+     "count": 60
+    },
+    "dev": {
+     "path": "dev/polytopes_h11_40.jsonl",
+     "count": 15
+    }
+   },
+   "vertex_count_of_selected": {
+    "11": 3,
+    "12": 2,
+    "13": 5,
+    "14": 7,
+    "15": 8,
+    "16": 10,
+    "17": 7,
+    "18": 8,
+    "19": 9,
+    "20": 8,
+    "21": 4,
+    "23": 2,
+    "24": 2
+   },
+   "h12_rows_per_vertex_file": {
+    "05": 10,
+    "06": 223,
+    "07": 2024,
+    "08": 10204,
+    "09": 36959,
+    "10": 107614,
+    "11": 247845,
+    "12": 464589,
+    "13": 733344,
+    "14": 1004864,
+    "15": 1216562,
+    "16": 1326818,
+    "17": 1291084,
+    "18": 1118728,
+    "19": 850252,
+    "20": 571431,
+    "21": 336792,
+    "22": 175820,
+    "23": 79379,
+    "24": 31078,
+    "25": 10544,
+    "26": 3078,
+    "27": 773,
+    "28": 159,
+    "29": 29,
+    "30": 10,
+    "31": 1,
+    "32": 2
+   }
+  },
+  "45": {
+   "candidates_examined": 129,
+   "rejected": {
+    "h11_mismatch": 0,
+    "not_favorable": 44,
+    "duplicate": 0,
+    "excluded_prior": 0
+   },
+   "eligible_rows": 6785275,
+   "exclusion_check": {
+    "accepted": 75,
+    "accepted_matching_excluded_hull_key": 0,
+    "accepted_matching_excluded_source_id": 0
+   },
+   "outputs": {
+    "train": {
+     "path": "train/polytopes_h11_45.jsonl",
+     "count": 60
+    },
+    "dev": {
+     "path": "dev/polytopes_h11_45.jsonl",
+     "count": 15
+    }
+   },
+   "vertex_count_of_selected": {
+    "12": 2,
+    "13": 3,
+    "14": 8,
+    "15": 10,
+    "16": 15,
+    "17": 9,
+    "18": 8,
+    "19": 12,
+    "20": 5,
+    "21": 2,
+    "22": 1
+   },
+   "h12_rows_per_vertex_file": {
+    "05": 12,
+    "06": 199,
+    "07": 1841,
+    "08": 8872,
+    "09": 30247,
+    "10": 87262,
+    "11": 196874,
+    "12": 362089,
+    "13": 566784,
+    "14": 761912,
+    "15": 905416,
+    "16": 957487,
+    "17": 900631,
+    "18": 751794,
+    "19": 546716,
+    "20": 352664,
+    "21": 197089,
+    "22": 97010,
+    "23": 40853,
+    "24": 15217,
+    "25": 4728,
+    "26": 1239,
+    "27": 282,
+    "28": 45,
+    "29": 11,
+    "30": 1
+   }
+  },
+  "50": {
+   "candidates_examined": 141,
+   "rejected": {
+    "h11_mismatch": 0,
+    "not_favorable": 55,
+    "duplicate": 0,
+    "excluded_prior": 0
+   },
+   "eligible_rows": 4657208,
+   "exclusion_check": {
+    "accepted": 75,
+    "accepted_matching_excluded_hull_key": 0,
+    "accepted_matching_excluded_source_id": 0
+   },
+   "outputs": {
+    "train": {
+     "path": "train/polytopes_h11_50.jsonl",
+     "count": 60
+    },
+    "dev": {
+     "path": "dev/polytopes_h11_50.jsonl",
+     "count": 15
+    }
+   },
+   "vertex_count_of_selected": {
+    "12": 1,
+    "13": 5,
+    "14": 8,
+    "15": 11,
+    "16": 10,
+    "17": 8,
+    "18": 15,
+    "19": 7,
+    "20": 8,
+    "21": 1,
+    "24": 1
+   },
+   "h12_rows_per_vertex_file": {
+    "05": 10,
+    "06": 186,
+    "07": 1381,
+    "08": 6592,
+    "09": 24043,
+    "10": 69208,
+    "11": 154894,
+    "12": 281102,
+    "13": 429671,
+    "14": 564571,
+    "15": 656742,
+    "16": 673153,
+    "17": 604581,
+    "18": 479017,
+    "19": 331625,
+    "20": 201453,
+    "21": 105701,
+    "22": 48377,
+    "23": 18560,
+    "24": 6220,
+    "25": 1659,
+    "26": 385,
+    "27": 67,
+    "28": 9,
+    "30": 1
+   }
+  }
+ },
+ "created_at": "2026-11-04T21:13:21.298452+00:00"
+}

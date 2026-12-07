@@ -1,0 +1,83 @@
+{
+ "params": {
+  "mode": "eval",
+  "starts": 1,
+  "min_starts": 1,
+  "seed": 0,
+  "fast_pool": 20,
+  "fair_pool": 10,
+  "fair_timeout": 60.0,
+  "walks": 20,
+  "walk_min": 10,
+  "walk_max": 30,
+  "walk_time_limit": 120.0,
+  "ntfe_time_limit": 300.0,
+  "ntfe_upper_bound_limit": 600000,
+  "skip_ntfe_enumeration": true
+ },
+ "polytopes_file": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_large_v1/dev/polytopes_h11_35.jsonl",
+ "wall_seconds": 18.900004386901855,
+ "num_workers": 6,
+ "polytopes_in": 15,
+ "polytopes_kept": 15,
+ "dropped_polytopes": [],
+ "starts_total": 15,
+ "starts_per_polytope": {
+  "n": 15,
+  "mean": 1.0,
+  "median": 1.0,
+  "min": 1.0,
+  "max": 1.0
+ },
+ "distinct_two_face_classes_per_polytope": {
+  "n": 15,
+  "mean": 1.0,
+  "median": 1.0,
+  "min": 1.0,
+  "max": 1.0
+ },
+ "pairwise_two_face_distance": null,
+ "pairwise_two_face_distance_fraction": null,
+ "kcup_log_volume_spread_within_polytope": {
+  "n": 15,
+  "mean": 0.0,
+  "median": 0.0,
+  "min": 0.0,
+  "max": 0.0
+ },
+ "kcup_log_volume": {
+  "n": 15,
+  "mean": 11.821343439868285,
+  "median": 12.154581745087558,
+  "min": 8.822715295250589,
+  "max": 13.669376472283455
+ },
+ "samplers": {
+  "fast": 15
+ },
+ "ntfe_complete_fraction": 0.0,
+ "ntfe_count": null,
+ "seconds_per_polytope": {
+  "n": 15,
+  "mean": 5.048948813804115,
+  "median": 4.3652687150170095,
+  "min": 3.4419659319974016,
+  "max": 7.351849699014565
+ },
+ "vertex_count_distribution": {
+  "14": 1,
+  "15": 2,
+  "16": 2,
+  "17": 3,
+  "18": 3,
+  "19": 2,
+  "20": 1,
+  "21": 1
+ },
+ "dropped_starts": {
+  "not_frst": 0,
+  "no_two_neighbors": 0,
+  "kcup_failed": 0
+ },
+ "errors": []
+}

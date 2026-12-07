@@ -1,0 +1,97 @@
+{
+ "params": {
+  "mode": "train",
+  "starts": 4,
+  "min_starts": 3,
+  "seed": 0,
+  "fast_pool": 20,
+  "fair_pool": 10,
+  "fair_timeout": 60.0,
+  "walks": 20,
+  "walk_min": 10,
+  "walk_max": 30,
+  "walk_time_limit": 60.0,
+  "ntfe_time_limit": 10.0,
+  "ntfe_upper_bound_limit": 0
+ },
+ "wall_seconds": 692.0491962432861,
+ "polytopes_in": 100,
+ "polytopes_kept": 100,
+ "dropped_polytopes": [],
+ "starts_total": 400,
+ "starts_per_polytope": {
+  "n": 100,
+  "mean": 4.0,
+  "median": 4.0,
+  "min": 4.0,
+  "max": 4.0
+ },
+ "distinct_two_face_classes_per_polytope": {
+  "n": 100,
+  "mean": 4.0,
+  "median": 4.0,
+  "min": 4.0,
+  "max": 4.0
+ },
+ "pairwise_two_face_distance": {
+  "n": 600,
+  "mean": 9.876666666666667,
+  "median": 10.0,
+  "min": 1.0,
+  "max": 23.0
+ },
+ "pairwise_two_face_distance_fraction": {
+  "n": 600,
+  "mean": 0.20711208054488556,
+  "median": 0.21153846153846154,
+  "min": 0.01694915254237288,
+  "max": 0.41818181818181815
+ },
+ "kcup_log_volume_spread_within_polytope": {
+  "n": 100,
+  "mean": 2.149500641935,
+  "median": 2.0569417196443465,
+  "min": 0.6931466211280863,
+  "max": 4.7540680643759305
+ },
+ "kcup_log_volume": {
+  "n": 400,
+  "mean": 10.346811792786934,
+  "median": 10.258898198762862,
+  "min": 7.436379323501559,
+  "max": 14.40360431008149
+ },
+ "samplers": {
+  "fast": 199,
+  "walk": 201
+ },
+ "ntfe_complete_fraction": 0.0,
+ "ntfe_count": null,
+ "seconds_per_polytope": {
+  "n": 100,
+  "mean": 109.32109660909919,
+  "median": 102.89854269998614,
+  "min": 82.9814259550185,
+  "max": 149.9728077389882
+ },
+ "vertex_count_distribution": {
+  "10": 1,
+  "12": 2,
+  "13": 2,
+  "14": 8,
+  "15": 15,
+  "16": 16,
+  "17": 12,
+  "18": 13,
+  "19": 15,
+  "20": 9,
+  "21": 4,
+  "22": 1,
+  "23": 2
+ },
+ "dropped_starts": {
+  "not_frst": 0,
+  "no_two_neighbors": 0,
+  "kcup_failed": 0
+ }
+}

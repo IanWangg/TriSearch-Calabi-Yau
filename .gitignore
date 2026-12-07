@@ -22,6 +22,9 @@ eval/logs/
 AGENTS.md
 !eval/AGENTS.md
 CLAUDE.md
+GEMINI.md
+.claude/
+paper/
 
 # Generated CY outputs are large; keep only curated samples checked into this extraction.
 data/cy/output*/
@@ -93,3 +96,5 @@ ckpt/runs/
 !/eval/sweep/mori_cap_rl_befs_comparison_20261029/results/*/*/summary.json
 !/eval/sweep/mori_cap_rl_befs_comparison_20261029/results/*/*/rollouts.jsonl
 data/cy/favorable_v1
+data/cy/favorable_25_30_v1/h12_index_cache/
+data/cy/favorable_large_v1/*.log
