@@ -243,3 +243,23 @@ def test_real_h11_15_training_with_mosek_backend_saves_checkpoints_and_metrics(t
     expected = np.mean(np.asarray(objectives["initial_values"]) - np.asarray(ending))
     assert record["train"]["return"]["mean"] == pytest.approx(expected)
     assert record["train"]["return"]["training_mean"] >= expected
+
+
+def test_clarkson_reduction_preserves_exact_extremal_rays_and_order():
+    from cytools.cone import dualize
+
+    rng = np.random.default_rng(2026)
+    base = rng.integers(-4, 5, size=(18, 6))
+    base[:, 0] = rng.integers(1, 5, size=len(base))
+    interior = rng.integers(0, 4, size=(110, len(base))) @ base
+    rays = np.vstack((base, interior, 2 * base[:5]))
+    exact = _canonical(dualize(dualize(rays)))
+
+    stats = {}
+    result = mosek_extremal_rays(rays, diagnostics=stats)
+    assert stats["input_rays"] == len(rays)
+    assert stats["unique_rays"] > max(2 * 6, 64)
+    assert _canonical(result) == exact
+    permuted = rays[rng.permutation(len(rays))] * rng.integers(1, 4, size=(len(rays), 1))
+    result_perm = mosek_extremal_rays(permuted)
+    assert np.array_equal(result, result_perm)

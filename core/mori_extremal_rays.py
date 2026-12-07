@@ -106,8 +106,8 @@ def _solve_checked(task, validate, diagnostics):
     )
 
 
-def _pointed(environment, rays, optimizer, tolerance, diagnostics):
-    """A strictly positive functional exists exactly for pointed V-cones."""
+def _pointed_functional(environment, rays, optimizer, tolerance, diagnostics):
+    """Return a strictly positive functional iff the V-cone is pointed, else None."""
     import mosek
 
     count, dimension = rays.shape
@@ -127,7 +127,7 @@ def _pointed(environment, rays, optimizer, tolerance, diagnostics):
             if status == mosek.solsta.optimal:
                 functional = np.asarray(task.getxx(mosek.soltype.bas))
                 if np.isfinite(functional).all() and np.min(rays @ functional) >= 1.0 - tolerance:
-                    return True
+                    return functional
             elif status == mosek.solsta.prim_infeas_cer:
                 weights = np.asarray(task.gety(mosek.soltype.bas))
                 scale = np.max(np.abs(weights))
@@ -135,10 +135,112 @@ def _pointed(environment, rays, optimizer, tolerance, diagnostics):
                     weights = weights / scale
                     if (weights.min() >= -tolerance and weights.sum() > tolerance
                             and np.max(np.abs(rays.T @ weights)) <= tolerance):
-                        return False
+                        return None
             return None
 
-        return _solve_checked(task, validate, diagnostics)
+        # _solve_checked treats None as invalid, so wrap the result in a tuple.
+        def validate_wrapped(status):
+            if status == mosek.solsta.optimal:
+                functional = validate(status)
+                return (True, functional) if functional is not None else None
+            if status == mosek.solsta.prim_infeas_cer:
+                weights = np.asarray(task.gety(mosek.soltype.bas))
+                scale = np.max(np.abs(weights))
+                if np.isfinite(scale) and scale > 0:
+                    weights = weights / scale
+                    if (weights.min() >= -tolerance and weights.sum() > tolerance
+                            and np.max(np.abs(rays.T @ weights)) <= tolerance):
+                        return (False, None)
+            return None
+
+        is_pointed, functional = _solve_checked(task, validate_wrapped, diagnostics)
+        return functional if is_pointed else None
+
+
+def _pointed(environment, rays, optimizer, tolerance, diagnostics):
+    """A strictly positive functional exists exactly for pointed V-cones."""
+    return _pointed_functional(environment, rays, optimizer, tolerance, diagnostics) is not None
+
+
+def _clarkson_reduce(environment, scaled, functional, tolerance, diagnostics):
+    """Reduce a large pointed cone to a certificate-verified active superset S."""
+    import mosek
+
+    count, dimension = scaled.shape
+    cross = scaled / (scaled @ functional)[:, None]
+
+    selected = []
+    in_selected = np.zeros(count, dtype=bool)
+    for column in range(dimension):
+        for candidate in (int(np.argmin(cross[:, column])), int(np.argmax(cross[:, column]))):
+            if not in_selected[candidate]:
+                in_selected[candidate] = True
+                selected.append(candidate)
+
+    vars_list = list(range(dimension))
+    eliminated = np.zeros(count, dtype=bool)
+    with environment.Task(0, 0) as task:
+        _configure_task(task, "dual_simplex")
+        task.putintparam(mosek.iparam.presolve_use, mosek.presolvemode.off)
+        task.appendvars(dimension)
+        task.putvarboundslice(0, dimension, [mosek.boundkey.ra] * dimension,
+                             [-1.0] * dimension, [1.0] * dimension)
+
+        def add_selected(ray_idx: int) -> None:
+            con_idx = task.getnumcon()
+            task.appendcons(1)
+            row = scaled[ray_idx]
+            nz = np.flatnonzero(row)
+            task.putarow(con_idx, nz.tolist(), row[nz].tolist())
+            task.putconbound(con_idx, mosek.boundkey.lo, 0.0, 0.0)
+
+        for ray_idx in selected:
+            add_selected(ray_idx)
+
+        for index in range(count):
+            if in_selected[index] or eliminated[index]:
+                continue
+            target = scaled[index]
+            while not in_selected[index]:
+                task.putclist(vars_list, target.tolist())
+                termination = task.optimize()
+                diagnostics["lp_solves"] += 1
+                diagnostics["optimizer_sec"] += task.getdouinf(mosek.dinfitem.optimizer_time)
+                status = task.getsolsta(mosek.soltype.bas)
+                if termination != mosek.rescode.ok or status != mosek.solsta.optimal:
+                    in_selected[index] = True
+                    selected.append(index)
+                    add_selected(index)
+                    break
+
+                separating = np.asarray(task.getxx(mosek.soltype.bas))
+                if (not np.isfinite(separating).all()
+                        or np.max(np.abs(separating)) > 1.0 + tolerance
+                        or np.any(scaled[selected] @ separating < -tolerance)):
+                    in_selected[index] = True
+                    selected.append(index)
+                    add_selected(index)
+                    break
+
+                if target @ separating < -tolerance:
+                    j_star = int(np.argmin(cross @ separating))
+                    if in_selected[j_star]:
+                        j_star = index
+                    in_selected[j_star] = True
+                    selected.append(j_star)
+                    add_selected(j_star)
+                else:
+                    weights = np.asarray(task.gety(mosek.soltype.bas))
+                    if (np.isfinite(weights).all() and weights.min() >= -tolerance
+                            and np.max(np.abs(scaled[selected].T @ weights - target)) <= tolerance):
+                        eliminated[index] = True
+                        break
+                    in_selected[index] = True
+                    selected.append(index)
+                    add_selected(index)
+                    break
+
+    return sorted(selected)
 
 
 def mosek_extremal_rays(rays, *, optimizer="primal_simplex", tolerance=1e-7, diagnostics=None):
@@ -167,8 +269,15 @@ def mosek_extremal_rays(rays, *, optimizer="primal_simplex", tolerance=1e-7, dia
         stats.update(extremal_rays=count, total_sec=time.perf_counter() - started)
         return generators
     environment = _environment(os.getpid())
-    if not _pointed(environment, scaled, optimizer, tolerance, stats):
+    functional = _pointed_functional(environment, scaled, optimizer, tolerance, stats)
+    if functional is None:
         raise NonPointedConeError("Cone is not pointed; use the lineality-space decomposition.")
+
+    if count > max(2 * dimension, 64):
+        subset = _clarkson_reduce(environment, scaled, functional, tolerance, stats)
+        generators = generators[subset]
+        scaled = scaled[subset]
+        count = len(scaled)
 
     active = np.ones(count, dtype=bool)
     keep = np.ones(count, dtype=bool)

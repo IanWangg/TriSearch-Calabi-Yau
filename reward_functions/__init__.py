@@ -7,6 +7,7 @@ from reward_functions.min_tri import MinTriangulationReward
 from reward_functions.max_tri import MaxTriangulationReward
 from reward_functions.max_cy_volume import MaxCYVolumeReward
 from reward_functions.max_kcup import MaxKcupReward
+from reward_functions.max_lightest_axion_f import MaxLightestAxionFReward
 from reward_functions.max_toric_cy_volume import MaxToricCYVolumeReward
 from reward_functions.min_mori_cap import MORI_CAP_BACKENDS, MinMoriCapReward
 
@@ -16,6 +17,7 @@ SUPPORTED_REWARDS = (
     "max_tri",
     "max_cy_volume",
     "max_kcup",
+    "max_lightest_axion_f",
     "max_toric_cy_volume",
     "min_mori_cap",
 )
@@ -56,6 +58,8 @@ def get_reward(name: str, *, cy_volume_reward_transform: str = "raw",
         return MaxCYVolumeReward(transform=resolved_transform)
     if normalized == "max_kcup":
         return MaxKcupReward()
+    if normalized == "max_lightest_axion_f":
+        return MaxLightestAxionFReward()
     if normalized == "max_toric_cy_volume":
         return MaxToricCYVolumeReward()
     if normalized == "min_mori_cap":
@@ -81,6 +85,13 @@ def get_objective(name: str, *, reward: Reward | None = None) -> Callable:
         if not isinstance(kcup_reward, MaxKcupReward):
             raise TypeError("max_kcup objective requires a MaxKcupReward instance.")
         return kcup_reward.metric
+    if normalized == "max_lightest_axion_f":
+        axion_reward = reward if reward is not None else MaxLightestAxionFReward()
+        if not isinstance(axion_reward, MaxLightestAxionFReward):
+            raise TypeError(
+                "max_lightest_axion_f objective requires a MaxLightestAxionFReward instance."
+            )
+        return axion_reward.metric
     if normalized == "max_toric_cy_volume":
         volume_reward = reward if reward is not None else MaxToricCYVolumeReward()
         if not isinstance(volume_reward, MaxToricCYVolumeReward):
