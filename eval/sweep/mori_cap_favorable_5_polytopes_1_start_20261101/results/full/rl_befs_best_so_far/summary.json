@@ -1,0 +1,35 @@
+{
+  "format_version": 2,
+  "status": "complete",
+  "setup_id": "cfb89320f99ba56b807fafe9f5808344cdaf8b68200c0c87464bf9690bcadc7f",
+  "num_rollouts": 5,
+  "objective_queries": 5003,
+  "transition_count": 0,
+  "expansion_count": 1255,
+  "budget_overshoot": 3,
+  "runtime_stats": {
+    "rl_value_best_first": {
+      "resident_graph_nodes": 5008,
+      "resident_graph_edges": 27717,
+      "resident_graph_bytes": 385120712,
+      "graph_evictions": 0,
+      "hot_state_bytes": 260036977,
+      "objective_cache_bytes": 16767549
+    }
+  },
+  "policy_stats": {
+    "rl_value_best_first": {
+      "action_batches": 254,
+      "value_batches": 253,
+      "action_states": 1255,
+      "value_states": 470147,
+      "physical_batches": 4100,
+      "max_logical_batch_states": 3723,
+      "data_build_sec": 366.1399564212188,
+      "batch_transfer_sec": 0.5167765289079398,
+      "inference_sec": 2376.741003091214,
+      "cuda_peak_allocated_bytes": 0,
+      "wall_sec": 80380.43866270292
+    }
+  }
+}

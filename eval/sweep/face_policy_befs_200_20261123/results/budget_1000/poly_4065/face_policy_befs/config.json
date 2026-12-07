@@ -1,0 +1,82 @@
+{
+  "format_version": 2,
+  "spec": {
+    "num_polytopes": 1,
+    "h11": 25,
+    "num_starts": 2,
+    "objective_budget": 1000,
+    "seed": 42,
+    "algorithms": [
+      "face_policy_befs"
+    ],
+    "reward_function": "max_kcup",
+    "mori_cap_backend": "cytools",
+    "cache_states": true,
+    "runtime_cache_gb": 1,
+    "memory_budget_gb": 4,
+    "transition_num_workers": 1,
+    "transition_task_timeout_sec": 300.0,
+    "max_hot_states": 100000,
+    "num_vertices": null,
+    "favorable": null,
+    "hf_revision": "main",
+    "hf_cache_dir": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/data/cache",
+    "polytope_file": null,
+    "beam_width": 4,
+    "policy_proposal_count": null,
+    "value_discount": 0.9,
+    "policy_checkpoint": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/runs/cy_snn_kcup_h11_15_20260921_123000_1584461/checkpoints",
+    "subcomplex_actor_type": "snn_simplex",
+    "in_channels": 4,
+    "out_channels": 64,
+    "hidden_channels": 64,
+    "num_layers": 3,
+    "gpu_index": 0,
+    "force_cpu": false,
+    "policy_max_graph_size": 250000,
+    "profile_cuda_timing": false,
+    "skip_insufficient_starts": false,
+    "ga_population_size": 50,
+    "ga_mutation_rate": 0.1,
+    "ga_elitism": 1,
+    "ga_max_stalled_generations": 20,
+    "ga_face_max_points": 12,
+    "ga_face_samples": 1000,
+    "two_face_state": false,
+    "two_face_encoder": null,
+    "two_face_triangle_layers": null,
+    "mutations_per_parent": 16,
+    "face_policy_checkpoint": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/face_policy_befs_200_20261123/results/training/latest.pth"
+  },
+  "setup_id": "c7f59ddf8482b27ada1bc3a9a1b6cd4f6539ee0b53d8c6ec82936f7bb9d24dda",
+  "setup_path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/face_policy_befs_200_20261123/configs/budget_1000/poly_4065",
+  "neighbor_mode": "two_neighbors",
+  "budget_unit": "logical_objective_query",
+  "initial_objective_is_free": true,
+  "budget_tail": "stop_before_next_objective_query",
+  "environment": {
+    "packages": {
+      "cytools": "1.4.12",
+      "cyopt": "1.1.0",
+      "Mosek": "11.1.10",
+      "numpy": "2.3.5",
+      "torch": "2.4.1",
+      "torch_geometric": "2.7.0",
+      "datasets": "3.3.2",
+      "huggingface_hub": "0.29.1"
+    },
+    "git_commit": "1123c2c7df37bfcfb323c14fe702857f932778b9",
+    "git_dirty": true
+  },
+  "state_representation": "full_simplices",
+  "face_mutation": {
+    "budget_tail": "stop_before_next_objective_query",
+    "expansion_unit": "one_frontier_parent",
+    "within_face_proposal": "uniform_other_frt"
+  },
+  "face_policy": {
+    "checkpoint": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/sweep/face_policy_befs_200_20261123/results/training/latest.pth",
+    "device": "cuda:0",
+    "checkpoint_sha256": "42524ed97575e0756f0b0afc8cc56c007a9a43737a2be4ea9717fa6917f76e03"
+  }
+}

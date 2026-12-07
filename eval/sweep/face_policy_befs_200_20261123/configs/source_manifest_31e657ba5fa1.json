@@ -1,0 +1,17 @@
+{
+  "git_head": "1123c2c7df37bfcfb323c14fe702857f932778b9",
+  "python": "3.11.8 | packaged by conda-forge | (main, Feb 16 2024, 20:53:32) [GCC 12.3.0]",
+  "sha256": {
+    "scripts/train_face_policy_befs.py": "47ddabb74715e3faf2592947c0482a14d88a3ee5a0b0bd65e0ebfc1350c4b016",
+    "core/train_parallel_face_befs.py": "074b472313c099df11d667aac48c7d6470d0f7db12f55f99112a7a6264ca1e6d",
+    "core/face_befs_worker.py": "44913d442c054b44ef1bb1bde20f6e19b44a59701007f368fc93b1cdd02fe281",
+    "models/face_selection_policy.py": "ba09ec9e03278aeb3c27274022738cf2e3a65e7181eb9d5a8e2ed560d3f806d1",
+    "models/two_face_agent.py": "e65165814553d4ce2df49ec10cdf5480281fc860a75e06bbccce1142f2570427",
+    "eval/algorithm/face_mutation.py": "04e5bcef126028187de2f8064d99b352ffaa2869fa5b1fabad04b0c580935a6c",
+    "eval/algorithm/cyopt_ga.py": "3affe73b3e146c23766f7d09b9c314b9bcc9523909ab088a926587955df3136c",
+    "eval/rollout.py": "5ccb536f63ff2c92aecd26d8c9f704c1f54f8812cd793a24fb9f84fcfb3ef6ef",
+    "data/cy/favorable_v1/train/h11_15.samples.jsonl": "225388397d6070b6b7e96c8a8b233a87d55e4422f802eff8732f33e1a3fe99ff",
+    "data/cy/favorable_v1/test/h11_25.samples.jsonl": "ece4b754558869849f1a2ae65394f5299c26563176ee29b9951d698699450720",
+    "data/cy/favorable_v1/test/h11_30.samples.jsonl": "1f3724de60e7c287b08389b9ecc1a5d6485be50d4816575aba4654d2354eff80"
+  }
+}

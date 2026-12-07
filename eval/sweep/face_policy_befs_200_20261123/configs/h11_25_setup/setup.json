@@ -1,0 +1,21 @@
+{
+  "format_version": 1,
+  "setup_id": "7718e4cf5f9db6d02cdc91eefbb53b7ffa26e50275022c0c3f551b2f9da47671",
+  "metadata": {
+    "parameters": {
+      "num_polytopes": 12,
+      "h11": 25,
+      "num_starts": 2,
+      "seed": 42,
+      "num_vertices": null,
+      "favorable": null,
+      "hf_revision": "main",
+      "neighbor_mode": "two_neighbors",
+      "sampler": "fast",
+      "include_points_interior_to_facets": false
+    },
+    "source": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/data/cy/favorable_v1/test",
+    "selection": "fixed_without_replacement",
+    "seed": 42
+  }
+}

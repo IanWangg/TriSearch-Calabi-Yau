@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "status": "complete",
+  "setup_id": "7718e4cf5f9db6d02cdc91eefbb53b7ffa26e50275022c0c3f551b2f9da47671",
+  "num_rollouts": 48,
+  "objective_queries": 4800,
+  "transition_count": 0,
+  "expansion_count": 394,
+  "budget_overshoot": 0,
+  "runtime_stats": {
+    "face_mutation_befs": {
+      "resident_graph_nodes": 24,
+      "resident_graph_edges": 0,
+      "resident_graph_bytes": 341371,
+      "graph_evictions": 0,
+      "hot_state_bytes": 65003152,
+      "objective_cache_bytes": 6191067
+    },
+    "face_policy_befs": {
+      "resident_graph_nodes": 24,
+      "resident_graph_edges": 0,
+      "resident_graph_bytes": 341371,
+      "graph_evictions": 0,
+      "hot_state_bytes": 64982111,
+      "objective_cache_bytes": 6173777
+    }
+  },
+  "policy_stats": {}
+}

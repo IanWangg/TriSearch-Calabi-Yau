@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "setup_id": "54f02448f2f6e5ce96802c2cd87f2fa6018465bc5e8b007f304a04459dd6952a",
+  "metadata": {
+    "parameters": {
+      "num_polytopes": 1,
+      "h11": 30,
+      "num_starts": 2,
+      "seed": 42,
+      "num_vertices": null,
+      "favorable": null,
+      "hf_revision": "main",
+      "neighbor_mode": "two_neighbors",
+      "sampler": "fast",
+      "include_points_interior_to_facets": false
+    },
+    "original_setup_id": "6d76b8aed47d254ff9380a2575e3458d21c16a05495d94e495640dd1b1e92769"
+  }
+}

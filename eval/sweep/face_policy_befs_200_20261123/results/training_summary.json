@@ -1,0 +1,11 @@
+{
+  "iterations": 200,
+  "parallel_envs": 32,
+  "episodes": 6400,
+  "polytopes": 128,
+  "starts": 512,
+  "objective_queries": 639900,
+  "frontier_expansions": 62147,
+  "iteration_seconds": 4082.629038534651,
+  "checkpoint_sha256": "42524ed97575e0756f0b0afc8cc56c007a9a43737a2be4ea9717fa6917f76e03"
+}

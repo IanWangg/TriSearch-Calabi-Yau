@@ -1,0 +1,21 @@
+{
+  "format_version": 2,
+  "status": "complete",
+  "setup_id": "2d2baba9b2d74db2c8da2623c0e5834095fe69555ac1c5c30bff09c9ce2a6783",
+  "num_rollouts": 2,
+  "objective_queries": 2000,
+  "transition_count": 0,
+  "expansion_count": 145,
+  "budget_overshoot": 0,
+  "runtime_stats": {
+    "face_policy_befs": {
+      "resident_graph_nodes": 2,
+      "resident_graph_edges": 0,
+      "resident_graph_bytes": 28792,
+      "graph_evictions": 0,
+      "hot_state_bytes": 61802082,
+      "objective_cache_bytes": 5021089
+    }
+  },
+  "policy_stats": {}
+}

@@ -1,0 +1,17 @@
+{
+  "activation": "silu",
+  "actor_global_context": true,
+  "face_pooling": "sum",
+  "global_pooling": "sum",
+  "hidden_channels": 64,
+  "in_channels": 4,
+  "model_type": "egnn",
+  "num_layers": 3,
+  "observation_kind": "two_face",
+  "observation_schema_version": 1,
+  "out_channels": 64,
+  "subcomplex_actor_type": "face_selection",
+  "two_face_encoder": "deep_sets",
+  "vertex_augmentation": false,
+  "vertex_preprocessing": "none"
+}

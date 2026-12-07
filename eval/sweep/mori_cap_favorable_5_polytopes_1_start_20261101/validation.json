@@ -1,0 +1,58 @@
+{
+  "status": "complete",
+  "recorded_at": "2026-11-02T04:18:07.543079+00:00",
+  "setup_id": "cfb89320f99ba56b807fafe9f5808344cdaf8b68200c0c87464bf9690bcadc7f",
+  "setup_path": "/home/yiranwang/combinartorics/TriSearch-Calabi-Yau/eval/data/setups/h11_30_favorable_5_polytopes_1_start_seed_0",
+  "polytopes": [
+    {
+      "polytope_index": 0,
+      "h11": 30,
+      "favorable": true,
+      "num_starts": 1
+    },
+    {
+      "polytope_index": 1,
+      "h11": 30,
+      "favorable": true,
+      "num_starts": 1
+    },
+    {
+      "polytope_index": 2,
+      "h11": 30,
+      "favorable": true,
+      "num_starts": 1
+    },
+    {
+      "polytope_index": 3,
+      "h11": 30,
+      "favorable": true,
+      "num_starts": 1
+    },
+    {
+      "polytope_index": 4,
+      "h11": 30,
+      "favorable": true,
+      "num_starts": 1
+    }
+  ],
+  "cpu_only": true,
+  "mori_cap_backend": "mosek",
+  "checkpoints": {
+    "rl_befs_incremental": {
+      "checkpoint": "eval/sweep/mori_cap_rl_befs_comparison_20261029/checkpoints/incremental/400.pth",
+      "sha256": "018369c745a4d52eff101d341f439496fc0914bb3fa74fc6fd9ec60f154571d5",
+      "source": "runs/min_mori_cap_h11_15_mosek_restart_20261026_144514_2595371/incremental_retry_2/checkpoints/400.pth",
+      "warm_start_iterations": 9,
+      "restart_iterations": 400
+    },
+    "rl_befs_best_so_far": {
+      "checkpoint": "eval/sweep/mori_cap_rl_befs_comparison_20261029/checkpoints/best_so_far/400.pth",
+      "sha256": "0c6aad8af655cb54ef9223b87985a24eedf9c0b1b943aad86bf4e7ca065046e9",
+      "source": "runs/min_mori_cap_h11_15_mosek_restart_20261026_144514_2595371/best_so_far_retry_2/checkpoints/400.pth",
+      "warm_start_iterations": 10,
+      "restart_iterations": 400
+    }
+  },
+  "launcher_sha256": "e1cc1dd528cf5fcd6411cb33775c59dbc16f337e6a951890be0ef995ffa62a3e",
+  "shared_runner_sha256": "72c24aaad0bd5036a45fd7b471748ba49593f3d8797f95a5c93c55fae9d6ae76"
+}

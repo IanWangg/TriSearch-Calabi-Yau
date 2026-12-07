@@ -1,0 +1,3 @@
+algorithm,num_rollouts,median_best_at_budget,q25_best_at_budget,q75_best_at_budget,objective_queries,budget_overshoot,early_stops
+face_mutation_befs,24,21862133.12062627,1939249.6779315597,39990522.829343915,2400,0,0
+face_policy_befs,24,17726953.291831005,3400884.2682096767,67262572.10606438,2400,0,0

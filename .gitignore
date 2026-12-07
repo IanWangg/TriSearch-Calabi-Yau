@@ -98,3 +98,28 @@ ckpt/runs/
 data/cy/favorable_v1
 data/cy/favorable_25_30_v1/h12_index_cache/
 data/cy/favorable_large_v1/*.log
+
+# Favorable Mori cap study: publish sources, validation, and compact results.
+!/eval/sweep/mori_cap_favorable_5_polytopes_1_start_20261101/
+/eval/sweep/mori_cap_favorable_5_polytopes_1_start_20261101/logs/
+/eval/sweep/mori_cap_favorable_5_polytopes_1_start_20261101/**/queries.jsonl
+/eval/sweep/mori_cap_favorable_5_polytopes_1_start_20261101/**/expansions.jsonl
+/eval/sweep/mori_cap_favorable_5_polytopes_1_start_20261101/**/transitions.jsonl
+/eval/sweep/mori_cap_favorable_5_polytopes_1_start_20261101/**/cyopt_encoding/
+/eval/sweep/mori_cap_favorable_5_polytopes_1_start_20261101/**/runtime/
+/eval/sweep/mori_cap_favorable_5_polytopes_1_start_20261101/**/*.zip
+/eval/sweep/mori_cap_favorable_5_polytopes_1_start_20261101/**/*.patch
+
+# Learned face-selection BeFS study: publish sources, plots, and compact results.
+!/eval/sweep/face_policy_befs_200_20261123/
+/eval/sweep/face_policy_befs_200_20261123/logs/
+/eval/sweep/face_policy_befs_200_20261123/results/training/iterations/
+/eval/sweep/face_policy_befs_200_20261123/**/queries.jsonl
+/eval/sweep/face_policy_befs_200_20261123/**/expansions.jsonl
+/eval/sweep/face_policy_befs_200_20261123/**/transitions.jsonl
+/eval/sweep/face_policy_befs_200_20261123/**/cyopt_encoding/
+/eval/sweep/face_policy_befs_200_20261123/**/runtime/
+/eval/sweep/face_policy_befs_200_20261123/**/*.pt
+/eval/sweep/face_policy_befs_200_20261123/**/*.pth
+/eval/sweep/face_policy_befs_200_20261123/**/*.zip
+/eval/sweep/face_policy_befs_200_20261123/**/*.patch
