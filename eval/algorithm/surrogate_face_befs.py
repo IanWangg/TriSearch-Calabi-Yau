@@ -1,0 +1,771 @@
+"""Zero-shot StateSurrogateV2-guided single-face jump BeFS and cached GA baseline."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import heapq
+import math
+from pathlib import Path
+import time
+from typing import Any
+
+import numpy as np
+import torch
+from torch_geometric.data import Batch
+
+from core.two_face_geometry_v2 import StateV2Builder, collate_v2_states
+from eval.algorithm.cyopt_ga import CyoptEncoding, CyoptGAAlgorithm
+from eval.algorithm.face_mutation import FaceMutationBeFS
+from mdp.cy_state_record import canonical_simplices, two_face_restrictions
+from models.cy_state_surrogate import build_surrogate_from_config
+
+
+def _attach_v1_features(static_inv, graphs: list) -> None:
+    """Attach exact StateSurrogateV1 point/face invariant features onto StateV2Data objects."""
+    m = static_inv.num_points
+    pairings = static_inv.pairings
+    faces_per_point = np.zeros(m, dtype=np.float32)
+    for fpts in static_inv.face_point_indices:
+        for p in fpts:
+            faces_per_point[p] += 1.0
+    pair_cols = [(pairings == v).sum(axis=1).astype(np.float32) for v in (-1, 0, 1, 2)]
+    pair_cols.append((pairings >= 3).sum(axis=1).astype(np.float32))
+    face_s0 = static_inv.face_static_inv[:, 0]
+    face_s1 = static_inv.face_static_inv[:, 1]
+    n_faces = static_inv.num_faces
+    for g in graphs:
+        pe = g.point_edge_index.numpy()
+        deg = np.bincount(pe[1], minlength=m).astype(np.float32)
+        tris = g.triangle_points.numpy()
+        uniq_tris = np.unique(np.sort(tris, axis=1), axis=0)
+        tri_cnt = np.bincount(uniq_tris.ravel(), minlength=m).astype(np.float32)
+        g.v1_point_x_inv = torch.from_numpy(
+            np.stack([faces_per_point, *pair_cols, deg, tri_cnt], axis=1).astype(np.float32)
+        )
+        t_per_face = np.bincount(g.triangle_face.numpy(), minlength=n_faces).astype(np.float32)
+        g.v1_face_x_inv = torch.from_numpy(
+            np.stack([face_s0, t_per_face, face_s1], axis=1).astype(np.float32)
+        )
+
+
+class SurrogateEnsembleScorer:
+    """Batch GPU/CPU scorer supporting 1 or more StateSurrogateV2 (or V1) checkpoints."""
+
+    def __init__(self, checkpoints: list[str | Path], device: str | torch.device = "cpu"):
+        self.device = torch.device(device)
+        self.models = []
+        self.checkpoints = [str(Path(p).expanduser().resolve()) for p in checkpoints]
+        for ckpt in self.checkpoints:
+            payload = torch.load(ckpt, map_location=self.device, weights_only=False)
+            model = build_surrogate_from_config(payload["config"], device=self.device)
+            model.load_state_dict(payload["model"])
+            model.eval()
+            self.models.append(model)
+        self._needs_v1 = any(getattr(m, "model_config", {}).get("version") == "v1" for m in self.models)
+        self.builder = StateV2Builder(max_polytopes=64, max_face_entries=100_000)
+
+    def _score_graphs(
+        self,
+        graphs: list,
+        *,
+        parent_graph=None,
+        emb_mode: str = "delta",
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None]:
+        """Return (mean_score, std_score, mean_feas_logit_or_None, normalized_emb_or_None)."""
+        if not graphs:
+            empty = np.empty(0, dtype=np.float64)
+            return empty, empty, None, None
+        has_parent = (parent_graph is not None) and (emb_mode == "delta")
+        all_graphs = [parent_graph, *graphs] if has_parent else graphs
+        batch = collate_v2_states(all_graphs).to(self.device)
+        all_scores, all_feas, all_embs = [], [], []
+        with torch.no_grad():
+            for model in self.models:
+                sc, fe, emb = model(batch)
+                if has_parent:
+                    sc = sc[1:]
+                    fe = fe[1:] if fe is not None else None
+                    vec = (emb[1:] - emb[0:1]).double().cpu().numpy()
+                    norms = np.linalg.norm(vec, axis=1, keepdims=True)
+                    vec = np.where(norms > 1e-12, vec / np.maximum(norms, 1e-12), 0.0)
+                    all_embs.append(vec)
+                elif emb_mode == "raw":
+                    vec = emb.double().cpu().numpy()
+                    norms = np.linalg.norm(vec, axis=1, keepdims=True)
+                    vec = np.where(norms > 1e-12, vec / np.maximum(norms, 1e-12), 0.0)
+                    all_embs.append(vec)
+                # Standardize per-batch child scores before ensembling so additive shifts don't bias std
+                sc_np = sc.double().cpu().numpy()
+                if len(sc_np) > 1:
+                    sc_std = sc_np.std()
+                    if sc_std > 1e-8:
+                        sc_np = (sc_np - sc_np.mean()) / sc_std
+                    else:
+                        sc_np = sc_np - sc_np.mean()
+                all_scores.append(sc_np)
+                if fe is not None:
+                    all_feas.append(fe.double().cpu().numpy())
+        stack = np.stack(all_scores, axis=0)
+        mean_sc = stack.mean(axis=0)
+        std_sc = stack.std(axis=0) if stack.shape[0] > 1 else np.zeros_like(mean_sc)
+        mean_fe = np.stack(all_feas, axis=0).mean(axis=0) if all_feas else None
+        out_emb = None
+        if all_embs:
+            cat_e = np.concatenate(all_embs, axis=1)
+            cat_norms = np.linalg.norm(cat_e, axis=1, keepdims=True)
+            out_emb = np.where(cat_norms > 1e-12, cat_e / np.maximum(cat_norms, 1e-12), 0.0)
+        return mean_sc, std_sc, mean_fe, out_emb
+
+    def score_single_face_mutations(
+        self,
+        configuration,
+        parent_restrictions,
+        mutations: list[tuple[int, tuple[tuple[int, int, int], ...]]],
+        extra_restrictions: list | None = None,
+        *,
+        return_delta_emb: bool = False,
+        emb_mode: str | None = None,
+    ):
+        resolved_mode = emb_mode if emb_mode is not None else ("delta" if return_delta_emb else "none")
+        graphs = []
+        if mutations:
+            graphs.extend(
+                self.builder.build_parent_and_children_from_restrictions(
+                    configuration, parent_restrictions, mutations
+                )
+            )
+        if extra_restrictions:
+            for rest in extra_restrictions:
+                graphs.append(self.builder.build_from_restrictions(configuration, rest))
+        parent_graph = (
+            self.builder.build_from_restrictions(configuration, parent_restrictions)
+            if (resolved_mode == "delta" and graphs)
+            else None
+        )
+        if self._needs_v1 and graphs:
+            static_inv = self.builder.get_static_from_configuration(configuration)
+            _attach_v1_features(static_inv, [parent_graph, *graphs] if parent_graph is not None else graphs)
+        mean_sc, std_sc, mean_fe, out_emb = self._score_graphs(
+            graphs, parent_graph=parent_graph, emb_mode=resolved_mode
+        )
+        if return_delta_emb or emb_mode is not None:
+            return mean_sc, std_sc, mean_fe, out_emb
+        return mean_sc, std_sc, mean_fe
+
+
+def solve_plackett_luce_temp(scores: np.ndarray, target_ess: float) -> float:
+    """Solve for unique temperature tau > 0 so softmax(scores / tau) has ESS = 1 / sum(p_i^2) = target_ess."""
+    n = len(scores)
+    if n <= 1 or np.ptp(scores) <= 1e-12:
+        return 1.0
+    target = float(np.clip(target_ess, 1.0 + 1e-6, n - 1e-6))
+    centered = np.asarray(scores, dtype=np.float64) - float(np.max(scores))
+    lo, hi = -10.0, 10.0
+    for _ in range(48):
+        mid = 0.5 * (lo + hi)
+        tau = math.exp(mid)
+        w = np.exp(np.clip(centered / tau, -700.0, 0.0))
+        p = w / w.sum()
+        ess = 1.0 / float(np.dot(p, p))
+        if ess < target:
+            lo = mid
+        else:
+            hi = mid
+    return math.exp(0.5 * (lo + hi))
+
+
+def select_plackett_luce_gumbel(
+    scores: np.ndarray,
+    m: int,
+    ess_mult: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Sample m items without replacement from ESS-calibrated Plackett-Luce via Gumbel-Top-M."""
+    n = len(scores)
+    if m >= n:
+        return np.lexsort((rng.random(n), -scores))
+    if np.ptp(scores) <= 1e-12:
+        return rng.choice(n, size=m, replace=False)
+    target_ess = min(float(n) - 0.5, max(float(m) + 0.5, float(ess_mult) * float(m)))
+    tau = solve_plackett_luce_temp(scores, target_ess)
+    u = rng.uniform(1e-12, 1.0 - 1e-12, size=n)
+    gumbel = -np.log(-np.log(u))
+    keys = (scores - float(np.max(scores))) / tau + gumbel
+    chosen = np.argsort(-keys)[:m]
+    return chosen[np.argsort(-scores[chosen], kind="mergesort")]
+
+
+def build_dpp_similarity_kernel(
+    delta_emb: np.ndarray,
+    sigma: float = 0.7,
+    jitter: float = 1e-6,
+    *,
+    scores: np.ndarray | None = None,
+    orth_score: bool = False,
+) -> np.ndarray:
+    """SPD Gaussian RBF similarity kernel S on L2-normalized parent-child perturbation embeddings.
+
+    When `orth_score=True` and `scores` is provided, projects out the 1D subspace collinear with
+    centered quality scores before L2-normalizing so two distinct high-scoring face mutations are
+    not penalized merely for both moving along the quality axis.
+    """
+    psi = np.asarray(delta_emb, dtype=np.float64)
+    n = psi.shape[0]
+    if n == 0:
+        return np.empty((0, 0), dtype=np.float64)
+    if orth_score and scores is not None and n >= 3 and np.ptp(scores) > 1e-12:
+        s_c = np.asarray(scores, dtype=np.float64) - float(np.mean(scores))
+        denom_s = float(np.dot(s_c, s_c))
+        if denom_s > 1e-12:
+            v_s = (psi.T @ s_c) / denom_s
+            psi = psi - np.outer(s_c, v_s)
+            norms = np.linalg.norm(psi, axis=1, keepdims=True)
+            psi = np.where(norms > 1e-12, psi / np.maximum(norms, 1e-12), 0.0)
+    norms_sq = np.sum(psi * psi, axis=1)
+    dist_sq = np.maximum(0.0, norms_sq[:, None] + norms_sq[None, :] - 2.0 * (psi @ psi.T))
+    denom = max(2.0 * float(sigma) * float(sigma), 1e-8)
+    sim = np.exp(-dist_sq / denom)
+    sim = (1.0 - jitter) * sim + jitter * np.eye(n, dtype=np.float64)
+    np.fill_diagonal(sim, 1.0)
+    return sim
+
+
+def build_face_identity_kernel(
+    faces: list[int | None],
+    same_face_sim: float = 0.70,
+    jitter: float = 1e-6,
+) -> np.ndarray:
+    """SPD block-constant similarity kernel based purely on discrete 2-face identity (no learned embeddings)."""
+    n = len(faces)
+    if n == 0:
+        return np.empty((0, 0), dtype=np.float64)
+    rho = float(np.clip(same_face_sim, 0.0, 1.0 - jitter))
+    f_arr = np.array([(-1 - idx) if f is None else int(f) for idx, f in enumerate(faces)], dtype=np.int64)
+    same = (f_arr[:, None] == f_arr[None, :]).astype(np.float64)
+    sim = rho * same + (1.0 - rho) * np.eye(n, dtype=np.float64)
+    np.fill_diagonal(sim, 1.0)
+    return sim
+
+
+def select_dpp_greedy_map(
+    scores: np.ndarray,
+    sim_kernel: np.ndarray,
+    m: int,
+    dpp_lambda: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Exact O(m^2 F) Cholesky greedy MAP inference for sum_{i in Y} s_i + lambda * log det(S_YY)."""
+    n = len(scores)
+    if m >= n:
+        return np.lexsort((rng.random(n), -scores))
+    lam = float(dpp_lambda)
+    if lam <= 0.0:
+        return np.lexsort((rng.random(n), -scores))[:m]
+    cis = np.zeros((m, n), dtype=np.float64)
+    di2s = np.diag(sim_kernel).copy()
+    chosen_mask = np.zeros(n, dtype=bool)
+    tie = rng.random(n) * 1e-11
+    selected: list[int] = []
+
+    for step in range(m):
+        gains = np.where(
+            chosen_mask,
+            -np.inf,
+            scores + lam * np.log(np.maximum(di2s, 1e-15)) + tie,
+        )
+        best = int(np.argmax(gains))
+        selected.append(best)
+        chosen_mask[best] = True
+        if step + 1 == m:
+            break
+        di = math.sqrt(max(float(di2s[best]), 1e-15))
+        proj = cis[:step, best] @ cis[:step, :] if step > 0 else 0.0
+        eis = (sim_kernel[best, :] - proj) / di
+        cis[step, :] = eis
+        di2s = np.maximum(di2s - eis * eis, 1e-15)
+
+    return np.asarray(selected, dtype=np.int64)
+
+
+def select_kdpp_exact(
+    scores: np.ndarray,
+    sim_kernel: np.ndarray,
+    m: int,
+    ess_mult: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Exact stochastic k-DPP sampling P(Y) proportional to det(L_Y), L_ij = q_i S_ij q_j."""
+    n = len(scores)
+    if m >= n:
+        return np.lexsort((rng.random(n), -scores))
+    target_ess = min(float(n) - 0.5, max(float(m) + 0.5, float(ess_mult) * float(m)))
+    tau = solve_plackett_luce_temp(scores, target_ess)
+    # q_i^2 = exp((s_i - s_max) / tau) matches Plackett-Luce marginal quality scale when S = I
+    log_q = 0.5 * (np.asarray(scores, dtype=np.float64) - float(np.max(scores))) / tau
+    q = np.exp(np.clip(log_q, -300.0, 0.0))
+    L = (q[:, None] * sim_kernel) * q[None, :]
+    L = 0.5 * (L + L.T)
+
+    evals, evecs = np.linalg.eigh(L)
+    evals = np.maximum(evals, 1e-15)
+    log_mu = np.log(evals)
+
+    # Log-space elementary symmetric polynomials to avoid float overflow/underflow
+    log_e = np.full((n + 1, m + 1), -np.inf, dtype=np.float64)
+    log_e[:, 0] = 0.0
+    for idx in range(1, n + 1):
+        k_hi = min(idx, m)
+        log_e[idx, 1:k_hi + 1] = np.logaddexp(
+            log_e[idx - 1, 1:k_hi + 1],
+            log_mu[idx - 1] + log_e[idx - 1, 0:k_hi],
+        )
+
+    eig_indices: list[int] = []
+    rem = m
+    for idx in range(n, 0, -1):
+        if rem == 0:
+            break
+        if idx == rem:
+            eig_indices.append(idx - 1)
+            rem -= 1
+            continue
+        log_p = log_mu[idx - 1] + log_e[idx - 1, rem - 1] - log_e[idx, rem]
+        if rng.random() < math.exp(float(np.clip(log_p, -700.0, 0.0))):
+            eig_indices.append(idx - 1)
+            rem -= 1
+
+    V = evecs[:, eig_indices].copy()
+    chosen: list[int] = []
+    for _ in range(m):
+        probs = np.sum(V * V, axis=1)
+        if chosen:
+            probs[chosen] = 0.0
+        total = float(probs.sum())
+        if total <= 1e-15:
+            remaining = [i for i in np.argsort(-scores) if i not in chosen]
+            chosen.extend(remaining[: m - len(chosen)])
+            break
+        probs = probs / total
+        pick = int(rng.choice(n, p=probs))
+        chosen.append(pick)
+        if V.shape[1] == 1:
+            break
+        piv = int(np.argmax(np.abs(V[pick, :])))
+        piv_val = float(V[pick, piv])
+        keep_cols = [c for c in range(V.shape[1]) if c != piv]
+        V_next = V[:, keep_cols] - V[:, [piv]] * (V[pick, keep_cols] / piv_val)
+        V, _ = np.linalg.qr(V_next, mode="reduced")
+
+    chosen_arr = np.asarray(chosen, dtype=np.int64)
+    return chosen_arr[np.argsort(-scores[chosen_arr], kind="mergesort")]
+
+
+def select_face_stratified(
+    scores: np.ndarray,
+    faces: list[int | None],
+    m: int,
+    face_cap: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Exact Partition-Matroid greedy selection (at most face_cap per 2-face per tier, waterfall fill)."""
+    n = len(scores)
+    if m >= n:
+        return np.lexsort((rng.random(n), -scores))
+    cap = max(1, int(face_cap))
+    base_order = np.lexsort((rng.random(n), -scores))
+    counts: dict[int, int] = {}
+    tiers = np.empty(n, dtype=np.int64)
+    next_singleton = -1
+    for pos, idx in enumerate(base_order):
+        f = faces[int(idx)]
+        if f is None:
+            fid = next_singleton
+            next_singleton -= 1
+        else:
+            fid = int(f)
+        occ = counts.get(fid, 0)
+        counts[fid] = occ + 1
+        tiers[pos] = occ // cap
+    strat_order = base_order[np.argsort(tiers, kind="mergesort")]
+    return strat_order[:m]
+
+
+def _draw_uniform_single_face_pool(
+    parent_dna: tuple[int, ...],
+    bounds: list[tuple[int, int]],
+    known: set[tuple[int, ...]],
+    count: int,
+    rng: np.random.Generator,
+) -> list[tuple[int, int, tuple[int, ...]]]:
+    """Uniformly draw up to `count` unseen single-face mutations (no small-jump bias)."""
+    children = []
+    local = set()
+    for _ in range(50 * count):
+        pos = int(rng.integers(len(bounds)))
+        lo, hi = bounds[pos]
+        entry = int(rng.integers(lo, hi))
+        val = entry + int(entry >= parent_dna[pos])
+        dna = parent_dna[:pos] + (val,) + parent_dna[pos + 1:]
+        if dna not in known and dna not in local:
+            local.add(dna)
+            children.append((pos, val, dna))
+            if len(children) == count:
+                return children
+
+    pool = [(p, n) for p, (lo, hi) in enumerate(bounds) for n in range(lo, hi + 1) if n != parent_dna[p]]
+    for idx in rng.permutation(len(pool)):
+        p, n = pool[int(idx)]
+        dna = parent_dna[:p] + (n,) + parent_dna[p + 1:]
+        if dna not in known and dna not in local:
+            local.add(dna)
+            children.append((p, n, dna))
+            if len(children) == count:
+                break
+    return children
+
+
+@dataclass
+class SurrogateFaceBeFS(FaceMutationBeFS):
+    name: str = "surrogate_face_befs"
+    mutations_per_parent: int = 16
+    pool_size: int = 128
+    mode: str = "surrogate"                  # "surrogate" or "random_pool"
+    selection_rule: str = "top_m"            # "top_m", "top_m_plus_rand", "ensemble_ucb", "softmax", "plackett_luce", "dpp", "kdpp", "face_stratified"
+    ucb_beta: float = 0.5
+    rand_safeguard: int = 2
+    softmax_temp: float = 0.5
+    pl_ess_mult: float = 2.0
+    dpp_lambda: float = 1.0
+    dpp_sigma: float = 0.7
+    dpp_orth_score: bool = False
+    face_cap: int = 1
+    crossover_fraction: float = 0.0
+    feas_prefilter: bool = False
+    scorer: SurrogateEnsembleScorer | None = field(default=None, repr=False)
+    candidate_log: list = field(default_factory=list, repr=False)
+
+    def __post_init__(self):
+        if self.mode not in ("surrogate", "random_pool"):
+            raise ValueError("mode must be 'surrogate' or 'random_pool'.")
+        if self.mode == "surrogate" and self.scorer is None:
+            raise ValueError("mode='surrogate' requires a SurrogateEnsembleScorer.")
+
+    def run_population(self, context) -> str:
+        from eval.rollout import ObjectiveBudgetExhausted
+
+        if not context.remaining_budget:
+            return "budget_exhausted"
+        if self.mutations_per_parent < 1 or self.pool_size < self.mutations_per_parent or self.encoding is None:
+            raise ValueError("Invalid pool_size/mutations_per_parent or missing CyoptEncoding.")
+        if not self.encoding.bounds:
+            return "dna_space_singleton"
+
+        initial = context.initial
+        configuration = initial.state.configuration
+        codebook = self.encoding.metadata["face_triangulations"]
+        interesting = [f for f, entries in enumerate(codebook) if len(entries) > 1]
+        if len(interesting) != len(self.encoding.bounds):
+            raise ValueError("Codebook mutable faces do not match DNA bounds.")
+
+        canon_faces = canonical_simplices(configuration.two_face_labels)
+        canon_idx = {labels: i for i, labels in enumerate(canon_faces)}
+        poly_faces = self.encoding.polytope.faces(2)
+        face_labels = [tuple(sorted(int(v) for v in f.labels)) for f in poly_faces]
+        pos_to_canon = [canon_idx[face_labels[f]] for f in interesting]
+        codebook_canon = [
+            tuple(tuple(tuple(int(v) for v in t) for t in entry) for entry in codebook[f])
+            for f in interesting
+        ]
+        # Static canonical restrictions template (for non-interesting faces)
+        init_rest = two_face_restrictions(configuration, initial.state.simplices)
+
+        def restrictions_for_dna(dna: tuple[int, ...]) -> tuple:
+            out = list(init_rest)
+            for pos, entry_idx in enumerate(dna):
+                c_idx = pos_to_canon[pos]
+                out[c_idx] = (out[c_idx][0], codebook_canon[pos][entry_idx])
+            return tuple(out)
+
+        start_dna = tuple(self.encoding.initial_dna[initial.state.key])
+        sign = -1.0 if context.goal == "max" else 1.0
+        frontier = [(sign * initial.objective, 0, start_dna, initial.state)]
+        known = {start_dna}
+        sequence = generation = 0
+        rng = np.random.default_rng(context.seed)
+
+        try:
+            while frontier and context.remaining_budget:
+                priority, _, parent_dna, parent_state = heapq.heappop(frontier)
+                parent_obj = sign * priority
+                parent_lnV = math.log(parent_obj) if parent_obj > 0 else None
+                parent_rest = two_face_restrictions(configuration, parent_state.simplices)
+
+                n_cross = int(round(self.pool_size * self.crossover_fraction)) if len(frontier) >= 2 else 0
+                n_single = self.pool_size - n_cross
+                single_draws = _draw_uniform_single_face_pool(parent_dna, self.encoding.bounds, known, n_single, rng)
+
+                # Optional elite crossover with another top-5 frontier member
+                cross_draws: list[tuple[tuple[int, ...], tuple]] = []
+                if n_cross > 0:
+                    top_mates = heapq.nsmallest(min(5, len(frontier)), frontier)
+                    local_cross = {d for _, _, d in single_draws}
+                    for _ in range(n_cross * 10):
+                        if len(cross_draws) >= n_cross:
+                            break
+                        mate_dna = top_mates[int(rng.integers(len(top_mates)))][2]
+                        if mate_dna == parent_dna:
+                            continue
+                        L = len(parent_dna)
+                        cut1 = int(rng.integers(1, L)) if L > 1 else 0
+                        child = list(parent_dna)
+                        if rng.random() < 0.5:
+                            child[cut1:] = mate_dna[cut1:]
+                        else:
+                            for p in range(L):
+                                if rng.random() < 0.5:
+                                    child[p] = mate_dna[p]
+                        cdna = tuple(child)
+                        if cdna not in known and cdna not in local_cross:
+                            local_cross.add(cdna)
+                            cross_draws.append((cdna, restrictions_for_dna(cdna)))
+
+                if not single_draws and not cross_draws:
+                    continue
+
+                # Build pool metadata
+                pool_items = []
+                single_muts = []
+                for pos, val, cdna in single_draws:
+                    c_idx = pos_to_canon[pos]
+                    new_tris = codebook_canon[pos][val]
+                    old_tris = parent_rest[c_idx][1]
+                    symdiff = len(set(old_tris) ^ set(new_tris))
+                    single_muts.append((c_idx, new_tris))
+                    pool_items.append({
+                        "kind": "single", "pos": pos, "canon_face": c_idx,
+                        "dna": cdna, "symdiff": symdiff,
+                    })
+                extra_rests = []
+                for cdna, crest in cross_draws:
+                    symdiff = sum(len(set(a[1]) ^ set(b[1])) for a, b in zip(parent_rest, crest))
+                    extra_rests.append(crest)
+                    pool_items.append({
+                        "kind": "crossover", "pos": None, "canon_face": None,
+                        "dna": cdna, "symdiff": symdiff,
+                    })
+
+                t_score0 = time.perf_counter()
+                delta_emb = None
+                if self.mode == "surrogate":
+                    if self.selection_rule in ("dpp", "kdpp"):
+                        mean_sc, std_sc, mean_fe, delta_emb = self.scorer.score_single_face_mutations(
+                            configuration, parent_rest, single_muts,
+                            extra_restrictions=extra_rests or None, emb_mode="delta",
+                        )
+                    elif self.selection_rule == "dpp_raw":
+                        mean_sc, std_sc, mean_fe, delta_emb = self.scorer.score_single_face_mutations(
+                            configuration, parent_rest, single_muts,
+                            extra_restrictions=extra_rests or None, emb_mode="raw",
+                        )
+                    else:
+                        mean_sc, std_sc, mean_fe = self.scorer.score_single_face_mutations(
+                            configuration, parent_rest, single_muts, extra_restrictions=extra_rests or None
+                        )
+                    if self.selection_rule == "ensemble_ucb":
+                        acq = mean_sc + self.ucb_beta * std_sc
+                    else:
+                        acq = mean_sc
+                else:
+                    mean_sc = np.zeros(len(pool_items), dtype=np.float64)
+                    std_sc = np.zeros(len(pool_items), dtype=np.float64)
+                    mean_fe = None
+                    acq = rng.random(len(pool_items))
+                score_sec = time.perf_counter() - t_score0
+
+                # Optional pre-decode feasibility filter (only if feas head exists)
+                if self.feas_prefilter and mean_fe is not None and len(pool_items) > 2 * self.mutations_per_parent:
+                    keep_n = max(2 * self.mutations_per_parent, len(pool_items) // 2)
+                    feas_order = np.argsort(-mean_fe)[:keep_n]
+                else:
+                    feas_order = np.arange(len(pool_items))
+
+                # Materialize (decode) pool candidates: non-solid-cone rejections are free
+                feasible_indices = []
+                candidates_by_idx = {}
+                with context.generation(
+                    generation, parent_dna=list(parent_dna), parent_objective=parent_obj,
+                    pool_size=len(pool_items), score_sec=score_sec,
+                ):
+                    for idx in feas_order:
+                        item = pool_items[int(idx)]
+                        cdna = item["dna"]
+                        known.add(cdna)
+                        cand = context.materialize_candidate(self.encoding, cdna)
+                        if cand is None:
+                            context.reject(cdna, "non_solid_cone")
+                            self.candidate_log.append({
+                                "algorithm": self.name, "generation_index": generation,
+                                "kind": item["kind"], "face": item["canon_face"],
+                                "face_symdiff": item["symdiff"], "feasible": False,
+                                "dlnV": None, "score": float(acq[idx]),
+                            })
+                            continue
+                        feasible_indices.append(int(idx))
+                        candidates_by_idx[int(idx)] = cand
+
+                    if not feasible_indices:
+                        generation += 1
+                        continue
+
+                    f_arr = np.asarray(feasible_indices, dtype=np.int64)
+                    f_acq = acq[f_arr]
+                    m_keep = min(self.mutations_per_parent, len(f_arr))
+
+                    if self.mode == "random_pool":
+                        if self.selection_rule == "face_stratified":
+                            f_faces = [pool_items[int(i)]["canon_face"] for i in f_arr]
+                            chosen_rel = select_face_stratified(f_acq, f_faces, m_keep, self.face_cap, rng)
+                        else:
+                            chosen_rel = rng.choice(len(f_arr), size=m_keep, replace=False)
+                        chosen_idx = f_arr[chosen_rel].tolist()
+                    elif self.selection_rule in ("top_m", "ensemble_ucb"):
+                        order = np.lexsort((rng.random(len(f_arr)), -f_acq))
+                        chosen_idx = f_arr[order[:m_keep]].tolist()
+                    elif self.selection_rule == "top_m_plus_rand":
+                        r_keep = min(self.rand_safeguard, max(0, m_keep - 1))
+                        t_keep = m_keep - r_keep
+                        order = np.lexsort((rng.random(len(f_arr)), -f_acq))
+                        top_part = order[:t_keep]
+                        rest_part = order[t_keep:]
+                        if r_keep > 0 and len(rest_part) > 0:
+                            rand_pick = rng.choice(rest_part, size=min(r_keep, len(rest_part)), replace=False)
+                            chosen_rel = np.concatenate([top_part, rand_pick])
+                        else:
+                            chosen_rel = top_part
+                        chosen_idx = f_arr[chosen_rel].tolist()
+                    elif self.selection_rule == "softmax":
+                        shifted = (f_acq - f_acq.max()) / max(self.softmax_temp, 1e-4)
+                        probs = np.exp(shifted)
+                        probs = probs / probs.sum()
+                        chosen_rel = rng.choice(len(f_arr), size=m_keep, replace=False, p=probs)
+                        chosen_idx = f_arr[chosen_rel].tolist()
+                    elif self.selection_rule == "plackett_luce":
+                        chosen_rel = select_plackett_luce_gumbel(f_acq, m_keep, self.pl_ess_mult, rng)
+                        chosen_idx = f_arr[chosen_rel].tolist()
+                    elif self.selection_rule in ("dpp", "dpp_raw"):
+                        sim_k = build_dpp_similarity_kernel(
+                            delta_emb[f_arr], sigma=self.dpp_sigma, scores=f_acq, orth_score=self.dpp_orth_score
+                        )
+                        chosen_rel = select_dpp_greedy_map(f_acq, sim_k, m_keep, self.dpp_lambda, rng)
+                        chosen_idx = f_arr[chosen_rel].tolist()
+                    elif self.selection_rule == "dpp_face_id":
+                        f_faces = [pool_items[int(i)]["canon_face"] for i in f_arr]
+                        sim_k = build_face_identity_kernel(f_faces, same_face_sim=self.dpp_sigma)
+                        chosen_rel = select_dpp_greedy_map(f_acq, sim_k, m_keep, self.dpp_lambda, rng)
+                        chosen_idx = f_arr[chosen_rel].tolist()
+                    elif self.selection_rule == "kdpp":
+                        sim_k = build_dpp_similarity_kernel(
+                            delta_emb[f_arr], sigma=self.dpp_sigma, scores=f_acq, orth_score=self.dpp_orth_score
+                        )
+                        chosen_rel = select_kdpp_exact(f_acq, sim_k, m_keep, self.pl_ess_mult, rng)
+                        chosen_idx = f_arr[chosen_rel].tolist()
+                    elif self.selection_rule == "face_stratified":
+                        f_faces = [pool_items[int(i)]["canon_face"] for i in f_arr]
+                        chosen_rel = select_face_stratified(f_acq, f_faces, m_keep, self.face_cap, rng)
+                        chosen_idx = f_arr[chosen_rel].tolist()
+                    else:
+                        raise ValueError(f"Unknown selection_rule: {self.selection_rule!r}")
+
+                    for rank_i, idx in enumerate(chosen_idx):
+                        item = pool_items[idx]
+                        cdna = item["dna"]
+                        cand = candidates_by_idx[idx]
+                        val = context.evaluate_candidate(cand, dna=cdna)
+                        dlnV = float(math.log(val) - parent_lnV) if (val > 0 and parent_lnV is not None) else None
+                        delta_utility = float((val - parent_obj) if context.goal == "max" else (parent_obj - val))
+                        self.candidate_log.append({
+                            "algorithm": self.name, "generation_index": generation,
+                            "kind": item["kind"], "face": item["canon_face"],
+                            "face_symdiff": item["symdiff"], "feasible": True,
+                            "objective": float(val), "dlnV": dlnV,
+                            "delta_utility": delta_utility,
+                            "score": float(acq[idx]), "rank": rank_i,
+                        })
+                        sequence += 1
+                        heapq.heappush(frontier, (sign * val, sequence, cdna, cand))
+                        if not context.remaining_budget:
+                            break
+                generation += 1
+        except ObjectiveBudgetExhausted:
+            pass
+        return "budget_exhausted" if not context.remaining_budget else "frontier_exhausted"
+
+
+@dataclass
+class CyoptGACachedAlgorithm(CyoptGAAlgorithm):
+    """Upstream cyopt.GA with cache_size=100000 so repeated DNAs do not waste unique budget."""
+
+    name: str = field(default="cyopt_ga_cached", init=False)
+    cache_size: int = 100000
+
+    def run_population(self, context) -> str:
+        from cyopt import GA, TupleSpace
+        from eval.rollout import ObjectiveBudgetExhausted
+
+        if context.remaining_budget == 0:
+            return "budget_exhausted"
+        if self.encoding is None:
+            raise RuntimeError("cyopt_ga_cached requires a prepared CyoptEncoding.")
+        initial_dna = self.encoding.initial_dna[context.initial.state.key]
+        if not self.encoding.bounds:
+            return "dna_space_singleton"
+        size = 1
+        for lo, hi in self.encoding.bounds:
+            size *= hi - lo + 1
+        effective_elitism = min(self.elitism, size - 1)
+
+        class SeededSpace(TupleSpace):
+            first = True
+
+            def random(self, rng):
+                if self.first:
+                    self.first = False
+                    return initial_dna
+                return super().random(rng)
+
+        first_fitness = True
+
+        def fitness(dna):
+            nonlocal first_fitness
+            if first_fitness:
+                first_fitness = False
+                value = context.initial.objective
+            else:
+                if context.remaining_budget == 0:
+                    raise ObjectiveBudgetExhausted
+                candidate = context.materialize_candidate(self.encoding, dna)
+                if candidate is None:
+                    context.reject(dna, "non_solid_cone")
+                    return float("inf")
+                value = context.evaluate_candidate(candidate, dna=dna)
+            return -value if context.goal == "max" else value
+
+        optimizer = GA(
+            fitness_fn=fitness, space=SeededSpace(self.encoding.bounds),
+            population_size=self.population_size, mutation_rate=self.mutation_rate,
+            elitism=effective_elitism, seed=context.seed, cache_size=self.cache_size,
+            selection="tournament", crossover="npoint", mutation_k=1,
+        )
+        generation, stalled = 0, 0
+        try:
+            while context.remaining_budget:
+                before = context.remaining_budget
+                with context.generation(generation, effective_elitism=effective_elitism):
+                    optimizer.run(0 if generation == 0 else 1)
+                stalled = stalled + 1 if context.remaining_budget == before else 0
+                if stalled >= self.max_stalled_generations:
+                    return "no_feasible_offspring"
+                generation += 1
+        except ObjectiveBudgetExhausted:
+            pass
+        return "budget_exhausted"
