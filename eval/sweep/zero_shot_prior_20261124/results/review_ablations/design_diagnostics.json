@@ -1,0 +1,224 @@
+{
+  "feasible_pools": [
+    {
+      "polytope": 10220,
+      "start": 0,
+      "n": 96,
+      "available": 22,
+      "greedy": 3,
+      "raw": 8,
+      "delta": 11
+    },
+    {
+      "polytope": 10220,
+      "start": 1,
+      "n": 121,
+      "available": 22,
+      "greedy": 2,
+      "raw": 6,
+      "delta": 11
+    },
+    {
+      "polytope": 10221,
+      "start": 0,
+      "n": 88,
+      "available": 25,
+      "greedy": 5,
+      "raw": 8,
+      "delta": 11
+    },
+    {
+      "polytope": 10221,
+      "start": 1,
+      "n": 100,
+      "available": 23,
+      "greedy": 4,
+      "raw": 6,
+      "delta": 9
+    },
+    {
+      "polytope": 10222,
+      "start": 0,
+      "n": 128,
+      "available": 8,
+      "greedy": 1,
+      "raw": 2,
+      "delta": 6
+    },
+    {
+      "polytope": 10222,
+      "start": 1,
+      "n": 128,
+      "available": 8,
+      "greedy": 1,
+      "raw": 2,
+      "delta": 7
+    },
+    {
+      "polytope": 10223,
+      "start": 0,
+      "n": 127,
+      "available": 12,
+      "greedy": 4,
+      "raw": 5,
+      "delta": 7
+    },
+    {
+      "polytope": 10223,
+      "start": 1,
+      "n": 127,
+      "available": 12,
+      "greedy": 2,
+      "raw": 6,
+      "delta": 7
+    },
+    {
+      "polytope": 10224,
+      "start": 0,
+      "n": 116,
+      "available": 20,
+      "greedy": 6,
+      "raw": 7,
+      "delta": 7
+    },
+    {
+      "polytope": 10224,
+      "start": 1,
+      "n": 110,
+      "available": 20,
+      "greedy": 7,
+      "raw": 8,
+      "delta": 9
+    },
+    {
+      "polytope": 10225,
+      "start": 0,
+      "n": 113,
+      "available": 23,
+      "greedy": 3,
+      "raw": 6,
+      "delta": 9
+    },
+    {
+      "polytope": 10225,
+      "start": 1,
+      "n": 118,
+      "available": 23,
+      "greedy": 3,
+      "raw": 4,
+      "delta": 13
+    },
+    {
+      "polytope": 10226,
+      "start": 0,
+      "n": 103,
+      "available": 19,
+      "greedy": 5,
+      "raw": 7,
+      "delta": 11
+    },
+    {
+      "polytope": 10226,
+      "start": 1,
+      "n": 118,
+      "available": 18,
+      "greedy": 6,
+      "raw": 9,
+      "delta": 10
+    },
+    {
+      "polytope": 10227,
+      "start": 0,
+      "n": 103,
+      "available": 19,
+      "greedy": 5,
+      "raw": 5,
+      "delta": 11
+    },
+    {
+      "polytope": 10227,
+      "start": 1,
+      "n": 110,
+      "available": 19,
+      "greedy": 5,
+      "raw": 6,
+      "delta": 10
+    },
+    {
+      "polytope": 10228,
+      "start": 0,
+      "n": 118,
+      "available": 14,
+      "greedy": 4,
+      "raw": 4,
+      "delta": 8
+    },
+    {
+      "polytope": 10228,
+      "start": 1,
+      "n": 126,
+      "available": 14,
+      "greedy": 4,
+      "raw": 4,
+      "delta": 8
+    },
+    {
+      "polytope": 10229,
+      "start": 0,
+      "n": 117,
+      "available": 17,
+      "greedy": 3,
+      "raw": 3,
+      "delta": 13
+    },
+    {
+      "polytope": 10229,
+      "start": 1,
+      "n": 124,
+      "available": 16,
+      "greedy": 4,
+      "raw": 5,
+      "delta": 8
+    }
+  ],
+  "mean_cosines": {
+    "all": {
+      "raw_same": 0.9278813777383204,
+      "raw_cross": 0.9316791795770412,
+      "delta_same": 0.6984471712943643,
+      "delta_cross": 0.35895921129515357
+    },
+    "feasible": {
+      "raw_same": 0.9326619118527539,
+      "raw_cross": 0.9381619399777584,
+      "delta_same": 0.6918073480106521,
+      "delta_cross": 0.31440751489131274
+    }
+  },
+  "pair_weights": [
+    {
+      "h": 20,
+      "groups": 2270,
+      "gap_pct": 47.36838721595549,
+      "top_pct": 28.374774749525226
+    },
+    {
+      "h": 25,
+      "groups": 2553,
+      "gap_pct": 45.473909758964524,
+      "top_pct": 28.71039211224839
+    },
+    {
+      "h": 30,
+      "groups": 2692,
+      "gap_pct": 45.76966218595572,
+      "top_pct": 29.353219737081805
+    },
+    {
+      "h": 50,
+      "groups": 1396,
+      "gap_pct": 67.64180051007594,
+      "top_pct": 50.94857978627479
+    }
+  ]
+}
