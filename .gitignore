@@ -24,6 +24,7 @@ AGENTS.md
 CLAUDE.md
 GEMINI.md
 .claude/
+.backup_instruction.md
 paper/
 
 # Generated CY outputs are large; keep only curated samples checked into this extraction.
