@@ -1,0 +1,8 @@
+[
+  {
+    "name": "face_mutation_befs_randomK",
+    "kind": "random_pool",
+    "pool_size": 128,
+    "mutations_per_parent": 16
+  }
+]

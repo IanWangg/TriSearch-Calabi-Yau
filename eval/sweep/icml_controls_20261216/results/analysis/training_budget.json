@@ -1,0 +1,224 @@
+{
+  "volume": {
+    "train_r1": {
+      "polytopes": 300,
+      "starts": 600,
+      "post_initial_labels": 90000,
+      "labels": 90600
+    },
+    "train_r2": {
+      "polytopes": 150,
+      "starts": 150,
+      "post_initial_labels": 37500,
+      "labels": 37650
+    },
+    "dev": {
+      "polytopes": 59,
+      "starts": 98,
+      "post_initial_labels": 14700,
+      "labels": 14798
+    },
+    "fits": [
+      {
+        "round": 1,
+        "seed": 0,
+        "epochs": 24,
+        "sha256": "1a72dfd2aa753e25378393669dbd58b658e96acf4cde29eb91e9d58b37a534bd",
+        "best_epoch": 16,
+        "seconds": 2155.64
+      },
+      {
+        "round": 1,
+        "seed": 1,
+        "epochs": 26,
+        "sha256": "d72b8c6361889f955296c7534cb235484bba763923ceec7b7f467c3ee447ea4a",
+        "best_epoch": 18,
+        "seconds": 2644.74
+      },
+      {
+        "round": 1,
+        "seed": 2,
+        "epochs": 26,
+        "sha256": "4f09e0059e228761e6f943cb8381e8da20cef0ae06ed8b2ea6f75524a5062bb0",
+        "best_epoch": 18,
+        "seconds": 2570.55
+      },
+      {
+        "round": 2,
+        "seed": 0,
+        "epochs": 18,
+        "sha256": "73f68a0eec0779e7347c8caf0441c80af2bb85d0e35150847847c89f85aa8525",
+        "best_epoch": 10,
+        "seconds": 1931.75
+      },
+      {
+        "round": 2,
+        "seed": 1,
+        "epochs": 14,
+        "sha256": "e2058663d8604705129298134d0498c3a615a47dc582e460c10ec6f12968c909",
+        "best_epoch": 6,
+        "seconds": 1637.98
+      },
+      {
+        "round": 2,
+        "seed": 2,
+        "epochs": 25,
+        "sha256": "7ddabd0cfe92ae48bf430f32c94c6e67747d884cfd7c8389c0089594a8d3ed43",
+        "best_epoch": 17,
+        "seconds": 2629.23
+      }
+    ],
+    "epoch_hours": 3.769413888888889,
+    "train_dev_post_initial_labels": 142200,
+    "assumed_saving_per_start": 500,
+    "equal_cost_break_even_starts": 285
+  },
+  "axion": {
+    "train_r1": {
+      "polytopes": 300,
+      "starts": 600,
+      "post_initial_labels": 90000,
+      "labels": 90600
+    },
+    "train_r2": {
+      "polytopes": 150,
+      "starts": 150,
+      "post_initial_labels": 37500,
+      "labels": 37650
+    },
+    "dev": {
+      "polytopes": 59,
+      "starts": 98,
+      "post_initial_labels": 14700,
+      "labels": 14798
+    },
+    "fits": [
+      {
+        "round": 1,
+        "seed": 0,
+        "epochs": 35,
+        "sha256": "84b3b2a2c9e4840452b98561a696c5198821627f186d6b8f4c3c7ee6ff3b251b",
+        "best_epoch": 28,
+        "seconds": 2605.66
+      },
+      {
+        "round": 1,
+        "seed": 1,
+        "epochs": 21,
+        "sha256": "52cc6dc66b8f7d1182a88f80c4834af81528908145257d51fd7b7433c756f0a9",
+        "best_epoch": 13,
+        "seconds": 1584.08
+      },
+      {
+        "round": 1,
+        "seed": 2,
+        "epochs": 23,
+        "sha256": "ebaad57035975d672601934a253b05b3ea049d0055eb91b35c3fed53b524aee1",
+        "best_epoch": 15,
+        "seconds": 1670.91
+      },
+      {
+        "round": 2,
+        "seed": 0,
+        "epochs": 27,
+        "sha256": "36114fa13f62e815c1a146b45dde50a66fa278303e3c257f91d27d812624000f",
+        "best_epoch": 19,
+        "seconds": 2753.41
+      },
+      {
+        "round": 2,
+        "seed": 1,
+        "epochs": 20,
+        "sha256": "c5c01dd3ef4ed613bc4b2faf558a283a7dc86b3af5a8daba4b20ba51b864a26d",
+        "best_epoch": 12,
+        "seconds": 2051.97
+      },
+      {
+        "round": 2,
+        "seed": 2,
+        "epochs": 35,
+        "sha256": "8f5f7f2ef20d0949feafb61d07372e6ba5c71254fa25764f95a1841d754ef3be",
+        "best_epoch": 31,
+        "seconds": 3676.83
+      }
+    ],
+    "epoch_hours": 3.9841277777777773,
+    "train_dev_post_initial_labels": 142200,
+    "assumed_saving_per_start": 500,
+    "equal_cost_break_even_starts": 285
+  },
+  "mori": {
+    "train_r1": {
+      "polytopes": 300,
+      "starts": 600,
+      "post_initial_labels": 90000,
+      "labels": 90600
+    },
+    "train_r2": {
+      "polytopes": 150,
+      "starts": 150,
+      "post_initial_labels": 37500,
+      "labels": 37650
+    },
+    "dev": {
+      "polytopes": 59,
+      "starts": 78,
+      "post_initial_labels": 11700,
+      "labels": 11778
+    },
+    "fits": [
+      {
+        "round": 1,
+        "seed": 0,
+        "epochs": 23,
+        "sha256": "39b3cace6fc2fab00cf5cfa6ca1f9b33daaf28c5a50883442aaf2324b15f572a",
+        "best_epoch": 15,
+        "seconds": 1860.48
+      },
+      {
+        "round": 1,
+        "seed": 1,
+        "epochs": 16,
+        "sha256": "72e0589ff481d74ddd8aa93b887409cdc9bc1ce095c75a213524547bf9dbcfde",
+        "best_epoch": 8,
+        "seconds": 1242.18
+      },
+      {
+        "round": 1,
+        "seed": 2,
+        "epochs": 35,
+        "sha256": "4571dbde0b681c41026986e2a30ce2bbd66e2a905216c9fd54f8e2857c4e7aff",
+        "best_epoch": 32,
+        "seconds": 2819.49
+      },
+      {
+        "round": 2,
+        "seed": 0,
+        "epochs": 21,
+        "sha256": "0a19cfad95f69507a86268cc92e40d96b2135c4a09b57f80fe4153581ec22753",
+        "best_epoch": 13,
+        "seconds": 2258.98
+      },
+      {
+        "round": 2,
+        "seed": 1,
+        "epochs": 26,
+        "sha256": "f3f85da4dedd8765af2630d471f6507041b7829115b78af89dd458a49fc2ffb1",
+        "best_epoch": 18,
+        "seconds": 2761.54
+      },
+      {
+        "round": 2,
+        "seed": 2,
+        "epochs": 20,
+        "sha256": "39a6b62880302dd73aa3667408bbf09c099bc3499a9a9884c09a74cc315dca71",
+        "best_epoch": 12,
+        "seconds": 2089.65
+      }
+    ],
+    "epoch_hours": 3.6200888888888882,
+    "train_dev_post_initial_labels": 139200,
+    "assumed_saving_per_start": 250,
+    "equal_cost_break_even_starts": 557
+  }
+}

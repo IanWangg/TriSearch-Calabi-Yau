@@ -1,0 +1,99 @@
+{
+  "training": {
+    "volume": {
+      "train": 300,
+      "dev": 59
+    },
+    "axion": {
+      "train": 300,
+      "dev": 59
+    },
+    "mori": {
+      "train": 300,
+      "dev": 59
+    }
+  },
+  "search": {
+    "30": {
+      "samples": "data/cy/favorable_v1/test/h11_30.samples.jsonl",
+      "sha256": "1f3724de60e7c287b08389b9ecc1a5d6485be50d4816575aba4654d2354eff80",
+      "n": 15,
+      "distinct_starts": 30,
+      "vertices": [
+        16,
+        17,
+        17,
+        19,
+        15,
+        17,
+        18,
+        20,
+        15,
+        18,
+        18,
+        23,
+        19,
+        15,
+        20
+      ]
+    },
+    "35": {
+      "samples": "data/cy/favorable_large_v1/train/h11_35.samples.jsonl",
+      "sha256": "3f91c785a32cbf0ed6a7d2fa7052b96f7b47161a395c00a5f50bc38431c38edc",
+      "n": 20,
+      "distinct_starts": 40,
+      "vertices": [
+        15,
+        17,
+        15,
+        21,
+        14,
+        15,
+        16,
+        19,
+        17,
+        13,
+        12,
+        19,
+        17,
+        17,
+        15,
+        14,
+        22,
+        17,
+        17,
+        17
+      ]
+    },
+    "50": {
+      "samples": "data/cy/favorable_large_v1/train/h11_50.samples.jsonl",
+      "sha256": "ebfc3f7f0ef85e854a5e3738938758b124b42f628eecb327c92fb6bdee3f3b3f",
+      "n": 10,
+      "distinct_starts": 20,
+      "vertices": [
+        18,
+        19,
+        15,
+        19,
+        17,
+        16,
+        18,
+        24,
+        17,
+        16
+      ]
+    }
+  },
+  "offline_h50_vertices": [
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6
+  ]
+}

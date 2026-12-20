@@ -144,3 +144,27 @@ data/cy/favorable_large_v1/*.log
 /eval/sweep/multi_objective_prior_20261129/wandb/
 /eval/sweep/multi_objective_prior_20261129/**/*.pt
 /eval/sweep/multi_objective_prior_20261129/**/*.pth
+
+# Matched search controls and loss ablations for the manuscript.
+!/eval/sweep/icml_controls_20261216/
+/eval/sweep/icml_controls_20261216/checkpoints/
+/eval/sweep/icml_controls_20261216/logs/
+/eval/sweep/icml_controls_20261216/cache/
+
+# CPU-paired DPP score permutations and representative checks.
+!/eval/sweep/icml_permutation_20261220/
+/eval/sweep/icml_permutation_20261220/logs/
+
+# Matched flip/quota searches and solution certificates.
+!/eval/sweep/icml_revision_20261220/
+/eval/sweep/icml_revision_20261220/logs/
+/eval/sweep/icml_revision_20261220/results/thread_pilot/
+/eval/sweep/icml_revision_20261220/results/certificates/
+/eval/sweep/icml_revision_20261220/results/*/queries/
+!/eval/sweep/icml_revision_20261220/results/h35/queries/
+!/eval/sweep/icml_revision_20261220/results/legacy35/queries/
+!/eval/sweep/icml_revision_20261220/results/h50/queries/
+/eval/sweep/icml_revision_20261220/results/*/queries/**/*.partial
+/eval/sweep/icml_revision_20261220/results/shortlist/
+/eval/sweep/icml_revision_20261220/results/legacy_cert/
+/eval/sweep/icml_revision_20261220/results/combined/

@@ -1,0 +1,5 @@
+# Frozen scorer and KKT verifier. Tested on CPython 3.11, Linux.
+numpy==2.3.5
+scipy==1.15.2
+torch==2.4.1
+torch-geometric==2.7.0

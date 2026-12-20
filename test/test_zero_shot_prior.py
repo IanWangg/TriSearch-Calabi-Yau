@@ -355,7 +355,7 @@ def test_surrogate_befs_and_cached_ga_budget_accounting(tmp_path):
             assert np.isfinite(res.best_objective) and res.best_objective >= res.initial_objective
 
 
-def test_plackett_luce_dpp_kdpp_and_face_stratified_math_and_rollout(tmp_path):
+def test_plackett_luce_dpp_kdpp_and_face_stratified_math_and_rollout(tmp_path, monkeypatch):
     from itertools import combinations
     from eval.algorithm.cyopt_ga import CyoptEncoding
     from eval.algorithm.surrogate_face_befs import (
@@ -465,7 +465,25 @@ def test_plackett_luce_dpp_kdpp_and_face_stratified_math_and_rollout(tmp_path):
         torch.save({"model": m.state_dict(), "config": m.model_config}, ckpt)
         scorer = SurrogateEnsembleScorer([ckpt], device="cpu")
 
-        for rule in ("plackett_luce", "dpp", "kdpp", "face_stratified"):
+        from eval.algorithm import surrogate_face_befs
+        from eval.config import derive_seed
+
+        kernels, selections = [], []
+
+        def record_kernel(emb, **kwargs):
+            kernel = build_dpp_similarity_kernel(emb, **kwargs)
+            kernels.append((kwargs["scores"].copy(), kernel.copy()))
+            return kernel
+
+        def record_selection(scores, kernel, size, weight, rng):
+            selections.append((scores.copy(), kernel.copy(), rng.bit_generator.state))
+            return select_dpp_greedy_map(scores, kernel, size, weight, rng)
+
+        monkeypatch.setattr(surrogate_face_befs, "build_dpp_similarity_kernel", record_kernel)
+        monkeypatch.setattr(surrogate_face_befs, "select_dpp_greedy_map", record_selection)
+        for rule in ("plackett_luce", "dpp", "dpp_permuted_scores", "kdpp", "face_stratified"):
+            kernels.clear()
+            selections.clear()
             algo = SurrogateFaceBeFS(
                 name=f"test_{rule}", mutations_per_parent=4, pool_size=16,
                 mode="surrogate", selection_rule=rule, scorer=scorer, encoding=encoding,
@@ -478,6 +496,18 @@ def test_plackett_luce_dpp_kdpp_and_face_stratified_math_and_rollout(tmp_path):
             )
             assert res.objective_queries == 12 and res.budget_overshoot == 0
             assert len(seen) == len(set(seen)) == 12
+            if rule == "dpp":
+                first_scores, first_kernel, first_rng = selections[0]
+            if rule == "dpp_permuted_scores":
+                np.testing.assert_array_equal(kernels[0][0], first_scores)
+                np.testing.assert_array_equal(selections[0][1], first_kernel)
+                assert selections[0][2] == first_rng
+                shuffle = np.random.default_rng(derive_seed(11, "score_permutation"))
+                assert len(kernels) == len(selections) >= 3
+                for (original, kernel), (used, supplied, _) in zip(kernels, selections):
+                    np.testing.assert_array_equal(shuffle.permutation(original), used)
+                    np.testing.assert_array_equal(kernel, supplied)
+                assert any(not np.array_equal(a[0], b[0]) for a, b in zip(kernels, selections))
 
 
 def test_tabular_mlp_invariance_and_attribution_baselines(tmp_path):

@@ -115,6 +115,10 @@ def test_multi_objective_rollout_smoke(tmp_path):
             encoding = CyoptEncoding([st], seed=123, max_points=12, samples=200)
             algos = [
                 SurrogateFaceBeFS(
+                    name="random_pool_test", mutations_per_parent=4, pool_size=16,
+                    mode="random_pool", encoding=encoding,
+                ),
+                SurrogateFaceBeFS(
                     name="dpp_test", mutations_per_parent=4, pool_size=16,
                     mode="surrogate", selection_rule="dpp", dpp_lambda=1.0, dpp_sigma=0.7,
                     scorer=scorer, encoding=encoding,

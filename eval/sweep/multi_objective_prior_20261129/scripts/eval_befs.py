@@ -147,12 +147,12 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             elif kind == "face_mutation_befs":
                 algo = get_algorithm("face_mutation_befs", mutations_per_parent=spec.get("mutations_per_parent", 16))
                 algo.encoding = encoding
-            elif kind == "surrogate":
+            elif kind in ("surrogate", "random_pool"):
                 algo = SurrogateFaceBeFS(
                     name=algo_name,
                     mutations_per_parent=spec.get("mutations_per_parent", 16),
                     pool_size=spec.get("pool_size", 128),
-                    mode="surrogate",
+                    mode=kind,
                     selection_rule=spec.get("selection_rule", "top_m"),
                     ucb_beta=spec.get("ucb_beta", 0.5),
                     rand_safeguard=spec.get("rand_safeguard", 2),

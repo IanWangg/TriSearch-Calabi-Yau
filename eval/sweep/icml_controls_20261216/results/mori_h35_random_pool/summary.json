@@ -1,0 +1,89 @@
+{
+  "objective": "min_mori_cap",
+  "goal": "min",
+  "raw_label": "mori_rays",
+  "utility_label": "-mori_rays",
+  "n_starts": 20,
+  "n_polytopes": 10,
+  "budget": 500,
+  "methods": {
+    "face_mutation_befs_randomK": {
+      "best_raw": {
+        "mean": 36.1,
+        "ci_low": 35.6,
+        "ci_high": 36.65
+      },
+      "best_utility": {
+        "mean": -36.1,
+        "ci_low": -36.65,
+        "ci_high": -35.6
+      },
+      "gain_utility": {
+        "mean": 40.3,
+        "ci_low": 33.1,
+        "ci_high": 47.05124999999999
+      },
+      "curve_raw": {
+        "0": {
+          "mean": 76.4,
+          "ci_low": 69.14750000000001,
+          "ci_high": 82.95125
+        },
+        "50": {
+          "mean": 47.75,
+          "ci_low": 44.65,
+          "ci_high": 51.15
+        },
+        "100": {
+          "mean": 40.85,
+          "ci_low": 39.5,
+          "ci_high": 42.2
+        },
+        "250": {
+          "mean": 37.2,
+          "ci_low": 36.5,
+          "ci_high": 37.9
+        },
+        "500": {
+          "mean": 36.1,
+          "ci_low": 35.6,
+          "ci_high": 36.65
+        }
+      },
+      "curve_utility": {
+        "0": {
+          "mean": -76.4,
+          "ci_low": -82.95125,
+          "ci_high": -69.14750000000002
+        },
+        "50": {
+          "mean": -47.75,
+          "ci_low": -51.15,
+          "ci_high": -44.65
+        },
+        "100": {
+          "mean": -40.85,
+          "ci_low": -42.2,
+          "ci_high": -39.5
+        },
+        "250": {
+          "mean": -37.2,
+          "ci_low": -37.9,
+          "ci_high": -36.5
+        },
+        "500": {
+          "mean": -36.1,
+          "ci_low": -36.65,
+          "ci_high": -35.6
+        }
+      },
+      "mean_queries": 500.0,
+      "mean_wall_sec": 2072.654,
+      "mean_score_sec": 0.0010500000000000002,
+      "symdiff_p50": 10.8,
+      "symdiff_p90": 26.7,
+      "mean_unique_faces_per_gen": 7.149900000000001,
+      "vs": {}
+    }
+  }
+}

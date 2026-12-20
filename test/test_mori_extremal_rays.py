@@ -245,7 +245,7 @@ def test_real_h11_15_training_with_mosek_backend_saves_checkpoints_and_metrics(t
     assert record["train"]["return"]["training_mean"] >= expected
 
 
-def test_clarkson_reduction_preserves_exact_extremal_rays_and_order():
+def test_clarkson_reduction_preserves_exact_extremal_rays_and_order(monkeypatch):
     from cytools.cone import dualize
 
     rng = np.random.default_rng(2026)
@@ -263,3 +263,7 @@ def test_clarkson_reduction_preserves_exact_extremal_rays_and_order():
     permuted = rays[rng.permutation(len(rays))] * rng.integers(1, 4, size=(len(rays), 1))
     result_perm = mosek_extremal_rays(permuted)
     assert np.array_equal(result, result_perm)
+    monkeypatch.setenv("CY_MORI_DIRECT_LP", "1")
+    monkeypatch.setattr("core.mori_extremal_rays._clarkson_reduce",
+                        Mock(side_effect=AssertionError("expected direct LPs")))
+    assert np.array_equal(mosek_extremal_rays(rays), result)

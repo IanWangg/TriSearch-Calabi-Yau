@@ -1,0 +1,14 @@
+[
+  {
+    "name": "r2_top_m",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "top_m",
+    "checkpoints": [
+      "eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s0.pt",
+      "eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s1.pt",
+      "eval/sweep/zero_shot_prior_20261124/checkpoints/phase4/r2_v2_s2.pt"
+    ]
+  }
+]

@@ -88,8 +88,8 @@ def differences(h, a, b, budget):
     return np.array([values[k][a] - values[k][b] for k in sorted(values)]).reshape(-1, 2).mean(axis=1)
 
 
-def draw_moves(diag):
-    fig, (a, b, c) = panels(["Five flips or one jump", "Joint feasibility", "Gain over flip search"])
+def draw_moves(diag, *, jump_gains=None, name="search_moves"):
+    fig, (a, b, c) = panels(["Five flips or one jump", "Joint feasibility", "Which move wins?"])
     y = np.array(diag["flip_valley"]["valley_example"]["path_lnV"])
     x = np.arange(len(y))
     a.axhline(y[0], color=SLATE, ls=":", lw=0.8)
@@ -131,33 +131,26 @@ def draw_moves(diag):
     )
     b.yaxis.set_major_formatter(PercentFormatter(100))
     b.legend(loc="upper right", handlelength=1.4, handletextpad=0.4, borderaxespad=0, labelspacing=0.23)
-    c.axhline(0, color=SLATE, ls="--", lw=0.75)
+    if jump_gains is None:
+        jump_gains = {h: differences(h, "face_mutation_befs", "best_first", 1000) for h in (30, 35)}
+    c.grid(False)
+    c.grid(axis="x", color=GRID, lw=0.5)
+    c.spines["left"].set_visible(False)
     for i, h in enumerate((30, 35)):
-        d = differences(h, "face_mutation_befs", "best_first", 1000)
-        # Deterministic horizontal offsets separate similar observations.
-        offsets = np.resize([0, -0.12, 0.12, -0.24, 0.24], len(d))
-        c.scatter(
-            i + offsets,
-            np.sort(d),
-            color=np.where(np.sort(d) > 0, TEAL, RUST),
-            s=12,
-            edgecolors="white",
-            linewidths=0.35,
-            zorder=4,
-        )
-        c.hlines(d.mean(), i - 0.33, i + 0.33, color=INK, lw=1.4, zorder=5)
-        c.text(i, 5.55, f"+{d.mean():.2f}", ha="center", color=INK, weight="bold")
-        print(f"Jump gain at h={h}: {d.mean():.4f}, {sum(d>0)}/{len(d)} wins")
-    c.set(
-        xticks=[0, 1],
-        xticklabels=["$h=30$", "$h=35$"],
-        xlim=(-0.55, 1.55),
-        ylim=(-1.55, 6.35),
-        yticks=[-1, 0, 1, 2, 3, 4, 5],
-        ylabel="Gain in best log volume",
-        xlabel="1,000 evaluations",
-    )
-    save(fig, "search_moves")
+        d = np.asarray(jump_gains[h])
+        wins = np.count_nonzero(d > 0)
+        losses = np.count_nonzero(d < 0)
+        assert wins + losses == len(d), "Display ties separately before plotting."
+        for left, n, color, label in [(0, wins, TEAL, "Uniform Jump"), (wins, losses, RUST, "Flip")]:
+            c.barh(1-i, n, left=left, height=0.62, color=color, label=label if not i else None)
+            if n:
+                c.text(left+n/2, 1-i, str(n), ha="center", va="center", color="white", weight="bold")
+        print(f"Jump gain at h={h}: {d.mean():.4f}, {wins}/{len(d)} wins")
+    c.set(yticks=[1, 0], yticklabels=["$h=30$", "$h=35$"], ylim=(-0.55, 2.04),
+          xlim=(0, 20), xticks=range(0, 21, 5), xlabel="Polytopes won at 1,000 queries")
+    c.legend(loc="upper center", ncol=2, handlelength=1.1, handletextpad=0.45,
+             columnspacing=1.1, borderaxespad=0)
+    save(fig, name)
 
 
 def weight_shares(h):
@@ -299,7 +292,7 @@ def summarize_pools(samples):
     return dict(feasible_pools=pools, mean_cosines=cosines)
 
 
-def draw_ranking(metrics, shares):
+def draw_ranking(metrics, shares, *, models=None):
     fig, (a, b, c) = panels(["Calibration by scale", "Pairs below the parent", "Best child retained"])
     cal = metrics["value_calibration"]
     a.plot([6, 32], [6, 32], color=INK, lw=0.9, ls="--")
@@ -334,7 +327,7 @@ def draw_ranking(metrics, shares):
         ylabel="Share of pair weight",
     )
     b.yaxis.set_major_formatter(PercentFormatter(100))
-    models = [
+    models = models or [
         ("Random", "random"),
         ("MSE", "v2_raw_mse_s0"),
         ("Group MSE", "v2_std_mse_s0"),
@@ -359,7 +352,7 @@ def draw_ranking(metrics, shares):
     save(fig, "ranking")
 
 
-def draw_batches(stats):
+def draw_batches(stats, *, paired_by_budget=None, xlabel="Evaluations at $h=35$"):
     fig, (a, b, c) = panels(["Faces in a batch of 16", "Similarity of edits", "DPP gain over greedy"])
     feasible = stats["feasible_pools"]
     coverage = np.array([[r[k] for k in ("greedy", "raw", "delta")] for r in feasible])
@@ -408,7 +401,10 @@ def draw_batches(stats):
         loc="upper center", ncol=2, columnspacing=0.75, handlelength=0.7, handletextpad=0.35, borderaxespad=0.06
     )
     qs = [50, 100, 250, 500, 1000]
-    d = [differences(35, "r2_dpp_map", "r2_top_m", q) for q in qs]
+    if paired_by_budget is None:
+        d = [differences(35, "r2_dpp_map", "r2_top_m", q) for q in qs]
+    else:
+        d = [paired_by_budget[q] for q in qs]
     y = np.array([v.mean() for v in d])
     cis = np.array(
         [
@@ -436,7 +432,7 @@ def draw_batches(stats):
         xlim=(-0.43, 4.48),
         ylim=(-1.5, 1.5),
         yticks=[-1, 0, 1],
-        xlabel="Evaluations at $h=35$",
+        xlabel=xlabel,
         ylabel="Gain in best log volume",
     )
     save(fig, "batches")

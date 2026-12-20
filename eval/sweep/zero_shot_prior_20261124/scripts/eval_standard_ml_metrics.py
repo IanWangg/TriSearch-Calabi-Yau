@@ -64,6 +64,7 @@ def compute_poly_standard_metrics(
     *,
     local_scores_by_group: dict[tuple[int, int], np.ndarray] | None = None,
     seed: int = 0,
+    hits_by_group: dict[tuple[int, int], float] | None = None,
 ) -> dict:
     rng = np.random.default_rng(seed)
 
@@ -130,6 +131,8 @@ def compute_poly_standard_metrics(
                     hit = 1.0 if (top_idx & opt_set) else 0.0
                     hit25_rows.append({"hit25_opt": hit})
                     hit25_pids.append(p)
+                    if hits_by_group is not None:
+                        hits_by_group[p, gidx] = hit
 
     out = {}
     if rho_rows:
@@ -143,7 +146,9 @@ def compute_poly_standard_metrics(
     return out
 
 
-def score_ckpts(ckpts: list[Path], caches: dict[int, dict], static_by_poly: dict | None, polys: list[int], device: torch.device, *, standardize_ens: bool = True):
+def score_ckpts(ckpts: list[Path], caches: dict[int, dict], static_by_poly: dict | None, polys: list[int],
+                device: torch.device, *, standardize_ens: bool = True,
+                member_scores: dict[int, list[np.ndarray]] | None = None):
     models = []
     for cp in ckpts:
         payload = torch.load(cp, map_location=device, weights_only=False)
@@ -163,6 +168,8 @@ def score_ckpts(ckpts: list[Path], caches: dict[int, dict], static_by_poly: dict
                     sc, _, _ = mdl(batch)
                     per_m[mi].append(sc.double().cpu().numpy())
             cat_m = [np.concatenate(x) for x in per_m]
+            if member_scores is not None:
+                member_scores[p] = cat_m
             raw_sc[p] = np.mean(cat_m, axis=0)
             if standardize_ens and len(models) > 1:
                 norm_m = [(s - s.mean()) / (s.std() + 1e-8) if s.std() > 1e-8 else (s - s.mean()) for s in cat_m]

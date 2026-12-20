@@ -16,6 +16,7 @@ from torch_geometric.data import Batch
 from core.two_face_geometry_v2 import StateV2Builder, collate_v2_states
 from eval.algorithm.cyopt_ga import CyoptEncoding, CyoptGAAlgorithm
 from eval.algorithm.face_mutation import FaceMutationBeFS
+from eval.config import derive_seed
 from mdp.cy_state_record import canonical_simplices, two_face_restrictions
 from models.cy_state_surrogate import build_surrogate_from_config
 
@@ -430,7 +431,7 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
     mutations_per_parent: int = 16
     pool_size: int = 128
     mode: str = "surrogate"                  # "surrogate" or "random_pool"
-    selection_rule: str = "top_m"            # "top_m", "top_m_plus_rand", "ensemble_ucb", "softmax", "plackett_luce", "dpp", "kdpp", "face_stratified"
+    selection_rule: str = "top_m"            # Includes dpp and dpp_permuted_scores (same edit kernel).
     ucb_beta: float = 0.5
     rand_safeguard: int = 2
     softmax_temp: float = 0.5
@@ -492,6 +493,10 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
         known = {start_dna}
         sequence = generation = 0
         rng = np.random.default_rng(context.seed)
+        # A separate stream keeps proposals and tie breaks paired with the unpermuted run.
+        permutation_rng = None
+        if self.selection_rule == "dpp_permuted_scores":
+            permutation_rng = np.random.default_rng(derive_seed(context.seed, "score_permutation"))
 
         try:
             while frontier and context.remaining_budget:
@@ -557,7 +562,7 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                 t_score0 = time.perf_counter()
                 delta_emb = None
                 if self.mode == "surrogate":
-                    if self.selection_rule in ("dpp", "kdpp"):
+                    if self.selection_rule in ("dpp", "kdpp", "dpp_permuted_scores"):
                         mean_sc, std_sc, mean_fe, delta_emb = self.scorer.score_single_face_mutations(
                             configuration, parent_rest, single_muts,
                             extra_restrictions=extra_rests or None, emb_mode="delta",
@@ -652,10 +657,14 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                     elif self.selection_rule == "plackett_luce":
                         chosen_rel = select_plackett_luce_gumbel(f_acq, m_keep, self.pl_ess_mult, rng)
                         chosen_idx = f_arr[chosen_rel].tolist()
-                    elif self.selection_rule in ("dpp", "dpp_raw"):
+                    elif self.selection_rule in ("dpp", "dpp_raw", "dpp_permuted_scores"):
                         sim_k = build_dpp_similarity_kernel(
                             delta_emb[f_arr], sigma=self.dpp_sigma, scores=f_acq, orth_score=self.dpp_orth_score
                         )
+                        if permutation_rng is not None:
+                            # Only reassign the feasible scores. Never permute the rows of the kernel.
+                            f_acq = permutation_rng.permutation(f_acq)
+                            acq[f_arr] = f_acq
                         chosen_rel = select_dpp_greedy_map(f_acq, sim_k, m_keep, self.dpp_lambda, rng)
                         chosen_idx = f_arr[chosen_rel].tolist()
                     elif self.selection_rule == "dpp_face_id":

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import gc
+import hashlib
 import json
 import math
 import multiprocessing as mp
@@ -18,7 +19,7 @@ import time
 
 import numpy as np
 
-REPO_ROOT = Path("/home/yiranwang/combinartorics/TriSearch-Calabi-Yau")
+REPO_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -111,13 +112,18 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
         scorer = None
         if kind == "surrogate":
             device_str = f"cuda:{_WORKER_GPU}" if _WORKER_GPU is not None else "cpu"
-            scorer = _get_scorer(tuple(spec["checkpoints"]), device_str)
+            if spec.get("local_flip_score"):
+                from eval.sweep.icml_revision_20261220.scripts.local_flip import LocalFlipScore
+                scorer = LocalFlipScore()
+            else:
+                scorer = _get_scorer(tuple(spec["checkpoints"]), device_str)
 
         results = []
         for s_idx, st in enumerate(starts):
             if target_start is not None and s_idx != int(target_start):
                 continue
-            r_seed = derive_seed(seed, "rollout", algo_name, p_idx, s_idx)
+            r_seed = derive_seed(spec.get("search_seed", seed), "rollout",
+                                 spec.get("rollout_seed_name", algo_name), p_idx, s_idx)
             if kind == "best_first":
                 algo = get_algorithm("best_first")
             elif kind == "cyopt_ga":
@@ -171,17 +177,31 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             symdiffs_eval: list[int] = []
             seen_dnas: list[tuple[int, ...]] = []
             init_lnV = None
+            trace_path = None
+            if spec.get("trace_dir"):
+                trace_path = Path(spec["trace_dir"]) / algo_name / f"p{p_idx}_s{s_idx}.jsonl"
+                trace_path.parent.mkdir(exist_ok=True, parents=True)
+                trace_path.with_suffix(".partial").write_text("")
 
             def on_query(ev: dict) -> None:
                 nonlocal init_lnV
                 if ev.get("status") != "ok":
                     return
+                if trace_path is not None:
+                    with trace_path.with_suffix(".partial").open("a") as stream:
+                        print(json.dumps(dict(
+                            version=1, query=ev["query_index"], objective=ev["objective"],
+                            state_sha256=hashlib.sha256(ev["state_key"].encode()).hexdigest(),
+                            dna=ev.get("dna", encoding.initial_dna[st.key]),
+                        )), file=stream)
                 if ev.get("is_initial"):
                     init_lnV = float(math.log(ev["objective"]))
                     curve[0] = init_lnV
                     return
                 q = int(ev["query_index"])  # 1..budget
                 curve[q] = float(math.log(ev["best_objective"]))
+                if spec.get("log_progress") and (q == 1 or q % 100 == 0):
+                    print(f"[QUERY] p={p_idx} s={s_idx} q={q} t={time.perf_counter()-t0:.1f}", flush=True)
                 if "dna" in ev:
                     dna = tuple(ev["dna"])
                     seen_dnas.append(dna)
@@ -211,6 +231,10 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
                 assert res.budget_overshoot == 0, f"Budget overshoot on {algo_name} p={p_idx} s={s_idx}: {res.budget_overshoot}"
             if seen_dnas and kind != "cyopt_ga":
                 assert len(seen_dnas) == len(set(seen_dnas)), f"Duplicate DNA evaluation in {algo_name} p={p_idx} s={s_idx}"
+
+            if trace_path is not None:
+                assert len(seen_dnas) == res.objective_queries == budget
+                trace_path.with_suffix(".partial").replace(trace_path)
 
             # Forward-fill anytime curve at standard checkpoints
             dense_curve = {}
@@ -256,6 +280,8 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
                 "symdiff_p90": float(np.percentile(sd_arr, 90)) if len(sd_arr) else None,
                 "mean_unique_faces_per_gen": round(mean_unique_faces, 3) if mean_unique_faces is not None else None,
             })
+            if trace_path is not None:
+                results[-1]["codebook_sha256"] = encoding.metadata["codebook_sha256"]
         gc.collect()
         return results
 
@@ -405,7 +431,7 @@ def main() -> None:
                     if (sp["name"], p_idx, s_i) in done_start_keys:
                         continue
                     item = (r, args.num_starts, args.budget, args.seed, sp, s_i)
-                    if sp["kind"] == "surrogate":
+                    if sp["kind"] == "surrogate" and sp.get("device") != "cpu":
                         gpu_payloads.append(item)
                     else:
                         cpu_payloads.append(item)
@@ -413,7 +439,7 @@ def main() -> None:
                 if (sp["name"], p_idx) in done_keys:
                     continue
                 item = (r, args.num_starts, args.budget, args.seed, sp)
-                if sp["kind"] == "surrogate":
+                if sp["kind"] == "surrogate" and sp.get("device") != "cpu":
                     gpu_payloads.append(item)
                 else:
                     cpu_payloads.append(item)

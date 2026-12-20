@@ -1,0 +1,16 @@
+[
+  {
+    "name": "v2_std_mse_dpp",
+    "kind": "surrogate",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "dpp",
+    "dpp_lambda": 1,
+    "dpp_sigma": 0.7,
+    "checkpoints": [
+      "eval/sweep/zero_shot_prior_20261124/checkpoints/review_ablations/r2_v2_std_mse_s0.pt",
+      "eval/sweep/icml_controls_20261216/checkpoints/r2_v2_std_mse_s1.pt",
+      "eval/sweep/icml_controls_20261216/checkpoints/r2_v2_std_mse_s2.pt"
+    ]
+  }
+]

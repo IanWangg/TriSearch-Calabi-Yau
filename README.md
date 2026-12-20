@@ -6,6 +6,16 @@ For training a 2-face selection policy inside complete face-mutation BeFS
 episodes and evaluating it against uniform face selection, see the
 [training and paired evaluation example](eval/README.md#learned-face-selection-in-best-first-search).
 
+## CYJump experiments
+
+The [repeated volume searches](eval/sweep/icml_revision_20261220/) include
+all 600 raw trajectories, their SHA256 checksums and a solver-free check of
+the 600,000 objective queries. The [supplement](eval/sweep/icml_revision_20261220/results/supplement/)
+contains the frozen models, paired comparisons and numerical certificates.
+The [matched controls](eval/sweep/icml_controls_20261216/) and
+[score permutation study](eval/sweep/icml_permutation_20261220/)
+include the earlier experiments, analysis scripts and results.
+
 ## Environment
 
 Create the project environment from the checked-in YAML. It mirrors the

@@ -273,7 +273,9 @@ def mosek_extremal_rays(rays, *, optimizer="primal_simplex", tolerance=1e-7, dia
     if functional is None:
         raise NonPointedConeError("Cone is not pointed; use the lineality-space decomposition.")
 
-    if count > max(2 * dimension, 64):
+    # Reproduce the original direct LP benchmark (before the active-set
+    # reduction) without changing the MOSEK backend or its tolerances.
+    if count > max(2 * dimension, 64) and os.environ.get("CY_MORI_DIRECT_LP") != "1":
         subset = _clarkson_reduce(environment, scaled, functional, tolerance, stats)
         generators = generators[subset]
         scaled = scaled[subset]
