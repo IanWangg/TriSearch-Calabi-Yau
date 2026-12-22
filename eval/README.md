@@ -2,6 +2,8 @@
 
 Development rules and evaluation semantics are maintained in [AGENTS.md](AGENTS.md).
 
+The [paired Face Quota study](sweep/face_quota_20261221/) evaluates volume, the log decay constant of the lightest axion (`max_lightest_axion_f`) and the Mori ray count against Uniform Jump. The [Exact Score control](sweep/exact_score_20261221/) charges every queried neighbor, including those omitted from the queue. These sweeps use the shared rollout accounting and their own single-face search configurations.
+
 ## Mori cap RL search and CPU evaluation
 
 `rl_value_best_first` and value beam support `min_mori_cap`. A context-free

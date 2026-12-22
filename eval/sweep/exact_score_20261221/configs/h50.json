@@ -1,0 +1,26 @@
+[
+  {
+    "name": "exact_score_r0",
+    "kind": "exact_score",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "face_stratified",
+    "face_cap": 1,
+    "rollout_seed_name": "r2_dpp_map",
+    "search_seed": 0,
+    "log_progress": true,
+    "trace_dir": "eval/sweep/exact_score_20261221/results/h50/queries"
+  },
+  {
+    "name": "exact_score_r1",
+    "kind": "exact_score",
+    "pool_size": 128,
+    "mutations_per_parent": 16,
+    "selection_rule": "face_stratified",
+    "face_cap": 1,
+    "rollout_seed_name": "r2_dpp_map",
+    "search_seed": 1,
+    "log_progress": true,
+    "trace_dir": "eval/sweep/exact_score_20261221/results/h50/queries"
+  }
+]

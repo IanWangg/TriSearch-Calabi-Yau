@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import gc
+import hashlib
 import json
 import math
 import multiprocessing as mp
@@ -14,7 +15,7 @@ import time
 
 import numpy as np
 
-REPO_ROOT = Path("/home/yiranwang/combinartorics/TriSearch-Calabi-Yau")
+REPO_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -138,7 +139,7 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
         for s_idx, st in enumerate(starts):
             if target_start is not None and s_idx != int(target_start):
                 continue
-            r_seed = derive_seed(seed, "rollout", algo_name, p_idx, s_idx)
+            r_seed = derive_seed(seed, "rollout", spec.get("rollout_seed_name", algo_name), p_idx, s_idx)
             if kind == "cyopt_ga_cached":
                 algo = CyoptGACachedAlgorithm(
                     population_size=50, mutation_rate=0.1, elitism=1, max_stalled_generations=20,
@@ -177,9 +178,23 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             symdiffs_eval: list[int] = []
             seen_dnas: list[tuple[int, ...]] = []
 
+            trace = None
+            if spec.get("trace_dir"):
+                trace = Path(spec["trace_dir"]) / algo_name / f"p{p_idx}_s{s_idx}.jsonl"
+                trace.parent.mkdir(parents=True, exist_ok=True)
+                trace.with_suffix(".partial").write_text("")
+
             def on_query(ev: dict) -> None:
                 if ev.get("status") != "ok":
                     return
+                if trace is not None:
+                    rec = dict(version=1, query=ev["query_index"], objective=ev["objective"],
+                               state_sha256=hashlib.sha256(ev["state_key"].encode()).hexdigest(),
+                               dna=ev.get("dna", encoding.initial_dna[st.key]))
+                    with trace.with_suffix(".partial").open("a") as stream:
+                        print(json.dumps(rec, allow_nan=False), file=stream)
+                    if rec["query"] == 1 or rec["query"] % 100 == 0:
+                        print(f"[QUERY] {algo_name} p={p_idx} s={s_idx} q={rec['query']} t={time.perf_counter()-t0:.1f}", flush=True)
                 if ev.get("is_initial"):
                     raw0 = float(ev["objective"])
                     curve_raw[0] = raw0
@@ -218,6 +233,9 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             if seen_dnas:
                 assert len(seen_dnas) == len(set(seen_dnas)), f"Duplicate DNA in {algo_name} p={p_idx} s={s_idx}"
 
+            if trace is not None:
+                assert len(seen_dnas) == res.objective_queries == budget
+                trace.with_suffix(".partial").replace(trace)
             dense_curve_raw, dense_curve_u = {}, {}
             last_raw = float(res.initial_objective)
             last_u = to_u(last_raw)
@@ -270,6 +288,9 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
                 "symdiff_p90": float(np.percentile(sd_arr, 90)) if len(sd_arr) else None,
                 "mean_unique_faces_per_gen": round(mean_unique_faces, 3) if mean_unique_faces is not None else None,
             })
+            if trace is not None:
+                results[-1]["codebook_sha256"] = encoding.metadata["codebook_sha256"]
+                results[-1]["expansions"] = res.expansion_count
         gc.collect()
         return results
 

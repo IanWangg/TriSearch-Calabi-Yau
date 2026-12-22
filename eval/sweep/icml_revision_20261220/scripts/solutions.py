@@ -10,10 +10,11 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def get_retries(log):
+def get_retries(log, directory=None):
     # A checkout has the recorded retry hashes, without machine-specific logs.
     # Only use them for the exact set of rollouts that produced the archive.
-    directory = ROOT / "results" / log.stem
+    if directory is None:
+        directory = ROOT / "results" / log.stem
     manifest = directory / "rescaled_states.json"
     if manifest.exists():
         recorded = json.loads(manifest.read_text())

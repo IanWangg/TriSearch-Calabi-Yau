@@ -1,6 +1,8 @@
 # CYJump models, test instances and paired results
 
-The paper uses 45 main search polytopes and 15 additional Mori test polytopes at h = 25. Each polytope has two labeled starts. Join the test files by `h`, `polytope_index` and, where relevant, `start_index`. Keep the two starts together when estimating uncertainty.
+The archived analysis uses 45 main search polytopes and 15 additional Mori test polytopes at h = 25. Each polytope has two labeled starts. Join the test files by `h`, `polytope_index` and, where relevant, `start_index`. Keep the two starts together when estimating uncertainty.
+
+For the current results and replay bundle, see the [Face Quota supplement](../../../face_quota_20261221/results/supplement/).
 
 ## Quick start
 
@@ -47,7 +49,7 @@ The label `train` in the two large archive paths comes from the original data sp
 - `per_start.csv` gives the rollout seed and best utility after each listed number of fresh objective evaluations. Query 0 is the supplied start. The main Mori budget is 500. The other budgets are 1,000. An empty field means the checkpoint was outside the budget.
 - `per_instance.csv` averages the two starts at each query count. The columns beginning with `gain_over_` subtract the named method from the original CYJump result. `aligned_minus_permuted` uses the two new CPU arms. Utility is log volume, log decay constant or negative ray count. A positive gain means better performance for the first method.
 - `permutation.csv` gives the paired volume effects, intervals and wins at 100, 500 and 1,000 queries. The primary comparison is `aligned_scores` minus `permuted_scores`. The remaining rows compare to the earlier runs for context. Pooled estimates weight each of the 30 extrapolation polytopes equally. Sort by h and polytope ID, draw n polytopes with replacement 20,000 times with NumPy default_rng(194), and use the 2.5 and 97.5 percentiles of the paired mean. Each comparison restarts that generator.
-- `instance_rows.tex` supplies the rows of the paper's final table.
+- `instance_rows.tex` supplies the rows of the earlier paper's final table.
 - `timing.csv` contains elapsed seconds, scoring seconds and final utility for 1,200 original benchmark runs. To reproduce the 36 points of Figure 7, use `shared=1`, exclude `top_16` and average the 20 runs for each task, scale and method. Convert wall time to minutes and negate Mori utility to get the plotted count. The new CPU searches are excluded from these measurements.
 - `unequal_budget.csv` gives the appendix diagnostic comparing CYJump at half budget with the full-budget Random Pool and cached CYOpt baselines.
 
@@ -59,6 +61,10 @@ For `aligned_scores` and `permuted_scores`, both searches score on CPU with the 
 
 ## Repeated volume searches
 
+The archived analysis uses **Face Quota** for the learned per-face selector at both search seeds. The CSV key is `quota`, and `quota_r0` and `quota_r1` identify runs at base seeds 0 and 1. The original same-pool comparison used a separate seed key, `r2_face_strat_c1`. Random Face Quota uses random priorities instead of the learned scores. Uniform Jump is the reference baseline.
+
+The earlier Tables 6 and 7 use the four methods `dpp`, `quota`, `random` and `permuted`. These account for 480 trajectories. For the numerical audit of this subset, restrict `arm` to those four prefixes before grouping. This gives 2,700 evaluations of 2,681 distinct states, 305 rescaled solves and four changes of winner. The released archive and verification commands cover all 600 trajectories, including an additional 120 from a volume-specific diagnostic.
+
 All five methods start from the same two triangulations on each of 30 extrapolation polytopes. Each method uses both base search seeds, 0 and 1. Models and face lists stay fixed. The search seeds vary candidate draws, tie breaks and, where applicable, the independent stream for score shuffling. Random Pool retains its benchmark seed key. The other four methods use the CYJump key. A trajectory includes 1,000 fresh queries after the initial observation.
 
 | Method in `volume_repeats.csv` | Selection rule |
@@ -66,14 +72,14 @@ All five methods start from the same two triangulations on each of 30 extrapolat
 | dpp | CYJump with aligned scores |
 | permuted | Same DPP kernel construction with uniformly shuffled feasible scores |
 | random | Random Pool |
-| quota | Learned scores, one edit per face per pass |
-| local | Decrease in flippable interior diagonals, one edit per face per pass |
+| quota | Face Quota using learned scores, one edit per face per pass |
+| local | Archived volume-specific diagnostic |
 
-Both quota rules scan candidates in descending score order until the batch is full or all feasible candidates are selected. A diagonal is flippable when its two incident triangles form a strictly convex quadrilateral. The local score subtracts the new count on the changed face from its previous count. It requires no model or additional objective evaluations.
+Face Quota considers the highest-scoring feasible edit of each face first. It then considers the remaining edits in successive passes until the batch contains 16 candidates or the pool is exhausted. When at most 16 candidates are feasible, it takes all in score order.
 
 - `flip_validation.csv` reports the mean difference from the uniform child mean for choosing the fewest or the most flippable edges, averaging tied children within each group. It covers 1,285 first-round groups on 59 validation polytopes. Average within each polytope before computing the mean per scale.
 - `volume_repeats.csv` contains 600 trajectories. For the three original methods at seed 0, the 120 rows at h = 35 use the archived utilities (`archive`) and 60 at h = 50 use replayed utilities (`replay`). We replayed all 180 for the numerical audit and matched all six saved checkpoints exactly. The other 420 rows are new. Count each trajectory once.
-- `volume_comparisons.csv` gives paired left-minus-right differences at 100, 500 and 1,000 queries. Table 6 uses `h=pooled` and `replicate=both`. Average the two seeds and two starts within each polytope, then bootstrap polytopes as above. The remaining rows provide single-seed and scale-specific comparisons.
+- `volume_comparisons.csv` gives paired left-minus-right differences at 100, 500 and 1,000 queries. Table 6 uses `h=pooled` and `replicate=both`. To report Face Quota minus CYJump, negate the stored `dpp` minus `quota` difference and reverse and negate the interval endpoints. Average the two seeds and two starts within each polytope, then bootstrap polytopes as above. The remaining rows provide single-seed and scale-specific comparisons.
 
 ## Numerical checks
 
@@ -84,7 +90,7 @@ The geometric comparison forced a new decode of all 120 supplied starts, includi
 For the repeated volume searches, the audit takes the union of the five highest recorded values on each trajectory and all 450 rescaled queries. Five queries belong to both sets. We redecoded every selected tuple, matched its full triangulation identifier and replayed the solver. We also solved for rational optimality certificates and contracted the cubic exactly before taking logs.
 
 - `solution_audit.csv` records all 3,445 audited evaluations. The suffixes `_r0` and `_r1` in `arm` encode the base search seed. Query 0 denotes the initial state. The first rank is the recorded winner. The violation is the positive part of one minus the smallest generator product at the replayed tip.
-- `audit_summary.csv` gives the counts and errors for winners, the top five, rescaled solves and their union at each scale. The subsets overlap. Table 7 uses h = 50 and the winner and retry rows.
+- `audit_summary.csv` gives the counts and errors for winners, the top five, rescaled solves and their union at each scale. The subsets overlap. Table 7 uses h = 50 and the winner and retry rows of the four reported methods. The `all` rows include the full archive.
 - `winning_faces.jsonl.gz` contains the recorded winning restrictions for all 600 trajectories. The state digest links this file to the audit and to the proofs in `certificates.tar.xz`. The archive includes the decoded simplices, face restrictions, integer rows and intersection numbers, rational multipliers and optimal tips. See the bundled README for the encoding and optional geometry reconstruction.
 - `reranking.csv` compares the recorded winner, its recomputed value and the best audited candidate per trajectory. Five winners change, including one from outside the original top five. The replacement restrictions can be recovered from the audit by query number and state digest.
 - `sensitivity.csv` repeats the full-budget paired comparisons under these three choices. All analyses condition on the observed trajectories. The certificate verifies the quadratic program and cubic for a given geometric input. It cannot establish what an online search using exact values at every step would have visited.

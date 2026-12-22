@@ -34,11 +34,11 @@ Use `--task volume`, `--task axion` or `--task mori` and the instance IDs and st
 | dpp | Original ensemble scores and edit-direction DPP |
 | top | Greedy ranking by the same ensemble |
 | random | Uniform selection from feasible proposals |
-| quota | Ensemble score with one candidate per face per pass |
-| local | Reduction in locally flippable diagonals with identical quotas |
+| quota | Face Quota using ensemble scores, one candidate per face per pass |
+| local | Archived volume-specific diagnostic |
 | permuted | Shuffle the feasible scores after forming the DPP kernel |
 
-The last three controls were studied for volume. The local rule uses no trained predictions. Search seed 0 reproduces the reference seed conventions. Seed 1 supplies the independent replicate for volume. The top and random controls use the original method-specific seed keys. The other four rules use the CYJump key. After two rules choose different children, their future proposals can differ.
+The last three controls were studied for volume. The labels `quota_r0` and `quota_r1` denote Face Quota with different search seeds. Search seed 0 reproduces the reference seed conventions. Seed 1 supplies the independent replicate for volume. The top and random controls use the original method-specific seed keys. The other four rules use the CYJump key. After two rules choose different children, their future proposals can differ.
 
 ## Check the numerical evidence
 

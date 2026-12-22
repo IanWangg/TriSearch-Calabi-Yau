@@ -1,0 +1,17 @@
+[
+  {
+    "name": "quota_r0",
+    "kind": "surrogate",
+    "rollout_seed_name": "r2_dpp_map",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "checkpoints": [
+      "eval/sweep/multi_objective_prior_20261129/checkpoints/min_mori_cap/r2/r2_v2_s0.pt",
+      "eval/sweep/multi_objective_prior_20261129/checkpoints/min_mori_cap/r2/r2_v2_s1.pt",
+      "eval/sweep/multi_objective_prior_20261129/checkpoints/min_mori_cap/r2/r2_v2_s2.pt"
+    ],
+    "trace_dir": "eval/sweep/face_quota_20261221/results/mori_h50/queries"
+  }
+]

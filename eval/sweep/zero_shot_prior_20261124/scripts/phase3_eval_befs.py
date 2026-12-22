@@ -137,12 +137,12 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             elif kind == "face_mutation_befs":
                 algo = get_algorithm("face_mutation_befs", mutations_per_parent=spec.get("mutations_per_parent", 16))
                 algo.encoding = encoding
-            elif kind == "random_pool":
+            elif kind in ("random_pool", "exact_score"):
                 algo = SurrogateFaceBeFS(
                     name=algo_name,
                     mutations_per_parent=spec.get("mutations_per_parent", 16),
                     pool_size=spec.get("pool_size", 128),
-                    mode="random_pool",
+                    mode=kind,
                     selection_rule=spec.get("selection_rule", "top_m"),
                     face_cap=spec.get("face_cap", 1),
                     crossover_fraction=spec.get("crossover_fraction", 0.0),
@@ -177,6 +177,7 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             symdiffs_eval: list[int] = []
             seen_dnas: list[tuple[int, ...]] = []
             init_lnV = None
+            exact_expansions = []
             trace_path = None
             if spec.get("trace_dir"):
                 trace_path = Path(spec["trace_dir"]) / algo_name / f"p{p_idx}_s{s_idx}.jsonl"
@@ -210,6 +211,8 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
                         eval_dnas_by_gen.setdefault(int(g_i), []).append(dna)
 
             def on_expansion(ev: dict) -> None:
+                if kind == "exact_score" and ev["status"] == "ok":
+                    exact_expansions.append(algo.exact_expansion(ev))
                 if "score_sec" in ev:
                     score_secs.append(float(ev["score_sec"]))
                 g_i = ev.get("generation_index")
@@ -282,6 +285,8 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             })
             if trace_path is not None:
                 results[-1]["codebook_sha256"] = encoding.metadata["codebook_sha256"]
+            if kind == "exact_score":
+                results[-1]["expansions"] = exact_expansions
         gc.collect()
         return results
 

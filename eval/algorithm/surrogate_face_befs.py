@@ -430,7 +430,7 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
     name: str = "surrogate_face_befs"
     mutations_per_parent: int = 16
     pool_size: int = 128
-    mode: str = "surrogate"                  # "surrogate" or "random_pool"
+    mode: str = "surrogate"                  # "surrogate", "random_pool" or "exact_score"
     selection_rule: str = "top_m"            # Includes dpp and dpp_permuted_scores (same edit kernel).
     ucb_beta: float = 0.5
     rand_safeguard: int = 2
@@ -446,10 +446,28 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
     candidate_log: list = field(default_factory=list, repr=False)
 
     def __post_init__(self):
-        if self.mode not in ("surrogate", "random_pool"):
-            raise ValueError("mode must be 'surrogate' or 'random_pool'.")
+        if self.mode not in ("surrogate", "random_pool", "exact_score"):
+            raise ValueError("Unknown face search mode.")
+        if self.mode == "exact_score" and (
+            self.selection_rule != "face_stratified" or self.face_cap != 1 or self.crossover_fraction
+            or self.feas_prefilter or self.scorer is not None
+        ):
+            raise ValueError("Exact Score requires single-face proposals and one per face per pass without a model.")
         if self.mode == "surrogate" and self.scorer is None:
             raise ValueError("mode='surrogate' requires a SurrogateEnsembleScorer.")
+
+    def exact_expansion(self, event: dict) -> dict:
+        """Summarize a measured pool with query indices in queue-admission order."""
+        if self.mode != "exact_score":
+            raise ValueError("Only Exact Score logs the entire feasible pool.")
+        n = event["round_queries"]
+        before = event["queries_before"]
+        batch = self.candidate_log[-n:] if n else []
+        retained = sorted((c["rank"], before + i + 1) for i, c in enumerate(batch)
+                          if c["rank"] is not None)
+        return dict(parent_dna=event["parent_dna"], proposals=event["pool_size"],
+                    feasible=event["pool_size"] - len(event["rejected_candidates"]),
+                    before=before, evaluated=n, retained_queries=[q for _, q in retained])
 
     def run_population(self, context) -> str:
         from eval.rollout import ObjectiveBudgetExhausted
@@ -580,6 +598,10 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                         acq = mean_sc + self.ucb_beta * std_sc
                     else:
                         acq = mean_sc
+                elif self.mode == "exact_score":
+                    # Do not consume proposal RNG for fictitious scores.
+                    mean_fe = None
+                    acq = np.full(len(pool_items), np.nan)
                 else:
                     mean_sc = np.zeros(len(pool_items), dtype=np.float64)
                     std_sc = np.zeros(len(pool_items), dtype=np.float64)
@@ -626,7 +648,10 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                     f_acq = acq[f_arr]
                     m_keep = min(self.mutations_per_parent, len(f_arr))
 
-                    if self.mode == "random_pool":
+                    if self.mode == "exact_score":
+                        # Charge in draw order, including edits which will not enter the frontier.
+                        chosen_idx = f_arr[:context.remaining_budget].tolist()
+                    elif self.mode == "random_pool":
                         if self.selection_rule == "face_stratified":
                             f_faces = [pool_items[int(i)]["canon_face"] for i in f_arr]
                             chosen_rel = select_face_stratified(f_acq, f_faces, m_keep, self.face_cap, rng)
@@ -685,11 +710,15 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                     else:
                         raise ValueError(f"Unknown selection_rule: {self.selection_rule!r}")
 
+                    measured = []
                     for rank_i, idx in enumerate(chosen_idx):
                         item = pool_items[idx]
                         cdna = item["dna"]
                         cand = candidates_by_idx[idx]
                         val = context.evaluate_candidate(cand, dna=cdna)
+                        if self.mode == "exact_score":
+                            # Orient raw utility so higher scores enter the quota first.
+                            acq[idx] = -sign * val
                         dlnV = float(math.log(val) - parent_lnV) if (val > 0 and parent_lnV is not None) else None
                         delta_utility = float((val - parent_obj) if context.goal == "max" else (parent_obj - val))
                         self.candidate_log.append({
@@ -698,12 +727,22 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                             "face_symdiff": item["symdiff"], "feasible": True,
                             "objective": float(val), "dlnV": dlnV,
                             "delta_utility": delta_utility,
-                            "score": float(acq[idx]), "rank": rank_i,
+                            "score": float(acq[idx]), "rank": None if self.mode == "exact_score" else rank_i,
                         })
-                        sequence += 1
-                        heapq.heappush(frontier, (sign * val, sequence, cdna, cand))
+                        measured.append((sign * val, cdna, cand))
                         if not context.remaining_budget:
                             break
+                    if self.mode == "exact_score":
+                        faces = [pool_items[i]["canon_face"] for i in chosen_idx]
+                        retained = select_face_stratified(acq[chosen_idx], faces, m_keep, self.face_cap, rng)
+                        for rank, pos in enumerate(retained):
+                            self.candidate_log[-len(measured) + int(pos)]["rank"] = rank
+                    else:
+                        retained = range(len(measured))
+                    for pos in retained:
+                        key, cdna, cand = measured[pos]
+                        sequence += 1
+                        heapq.heappush(frontier, (key, sequence, cdna, cand))
                 generation += 1
         except ObjectiveBudgetExhausted:
             pass

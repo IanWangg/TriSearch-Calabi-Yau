@@ -49,6 +49,7 @@
 - RL 算法实现 `RLAlgorithm` 的提案与评分规则，由 `run_batched_rollouts` 同步推进每个算法的全部 polytope / 起点。共享 `PolicyScorer.score_actions` / `score_values`；每个起点仍创建新的算法实例。
 - 候选 objective 查询统一经过 rollout 的计数逻辑：单路径使用 `evaluate_action`，前沿搜索使用内部调用它的 `expand`。不能直接调用 reward、objective provider 或 worker 来绕过计数。
 - 已知的 objective 使用 `context.current_objective` 或 `SearchNode.objective`；排序、移动到已评估候选或将其加入前沿时直接复用数值。
+- 单面搜索的 Exact Score 对可行提案按提出顺序逐一计费，所有已查询状态都参与最优值更新。Face Quota 只用于决定哪些已测状态入队。128 是可行性检查前的提案上限，16 是分轮入队上限。两种方法均在预算耗尽时截断。
 - 通过 `algorithm_factories` 注册扩展算法；每个起点创建新的算法实例，避免算法内部搜索状态泄漏到下一条轨迹。
 - 日志通过 rollout 的 query / expansion / transition callbacks 输出。不要为了输出完整轨迹而在算法里无限累积状态。
 - 修改保存格式时，明确格式版本和旧数据兼容行为，并补充读取验证；不得静默把不兼容数据当作当前 setup 使用。
