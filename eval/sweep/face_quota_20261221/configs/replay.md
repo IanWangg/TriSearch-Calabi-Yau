@@ -18,15 +18,17 @@ The indices in the reference selection come from the first 16 recorded queries i
 
 ## Replay a recorded search
 
-Use the full environment in `environment.yml` and a valid MOSEK license. For CPU scoring set `CPU_ONLY_PYG=1`. Each search reads its recorded rollout seed from `per_start.csv` or `volume_repeats.csv`. Examples for the lightest axion decay constant are
+Use the full environment in `environment.yml` and a valid MOSEK license. For CPU scoring set `CPU_ONLY_PYG=1`. Each search reads its recorded rollout seed from `per_start.csv`, `exact_runs.csv` or `volume_repeats.csv`. Examples for the lightest axion decay constant are
 
 ```bash
 export CPU_ONLY_PYG=1 CYTOOLS_REGULARITY_BACKEND=mosek CY_EVAL_MOSEK_NUM_THREADS=1
 python replay.py search --task axion --method quota --h 35 --poly 0 --start 0 --budget 100 --output axion.json
 python replay.py search --task axion --method uniform --h 35 --poly 0 --start 0 --budget 100 --output baseline.json
+python replay.py search --task axion --method exact_score --h 35 --poly 0 --start 0 --budget 100 --output axion_exact.json
+python replay.py search --task mori --method exact_score --h 35 --poly 0 --start 0 --budget 100 --output mori_exact.json
 ```
 
-Choose volume, axion or mori with the primary seed 0. The two volume methods quota and exact_score additionally support the repeated experiment at h = 35 and 50 with seeds 0 and 1. Use the default budget to replay the entire search. Face-list initialization uses seed 0 throughout. The output contains the best utility at each recorded checkpoint, the winning tuple of face entries, and the reconstructed list hash. Near ties in scoring or numerical geometry may lead to different search paths across systems. Set `CY_MORI_DIRECT_LP=1` for the historical h = 30 uniform ray-count solver only.
+For axion and mori, use search seed 0 at h = 30, 35 or 50 with quota, uniform or exact_score. For volume, the primary methods use seed 0 at all three scales. The quota and exact_score volume comparison uses seeds 0 and 1 at h = 35 and 50. Use the default budget to replay the entire search. Face-list initialization uses seed 0 throughout. The output contains the best utility at each recorded checkpoint, the winning tuple of face entries, and the reconstructed list hash. Near ties in scoring or numerical geometry may lead to different search paths across systems. Set `CY_MORI_DIRECT_LP=1` for the historical h = 30 uniform ray-count solver only.
 
 To reconstruct the example proposals with geometry checks, run `python replay.py pool --output rebuilt.json`. The default task is volume at h = 35, polytope 0 and start 0.
 

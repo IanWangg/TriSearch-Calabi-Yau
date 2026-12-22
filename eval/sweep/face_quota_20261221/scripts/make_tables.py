@@ -33,7 +33,7 @@ def prepare():
         assert r["input_rays"] == r["decoded_rays"] and float(r["max_kappa_diff"]) == 0
     for name in ("log_volume", "log_axion"):
         print(name, max(abs(float(r["input_"+name])-float(r["decoded_"+name])) for r in subset))
-    for name in ("volume_repeats.csv","volume_effects.csv","pools.csv"):
+    for name in ("volume_repeats.csv","volume_effects.csv","pools.csv","exact_runs.csv","exact_effects.csv"):
         shutil.copyfile(EXACT/name, OUT/name)
     shutil.copyfile(ROOT/"plots/quota_pool.csv", OUT/"quota_pool.csv")
     return instances
@@ -50,6 +50,8 @@ def instance_rows(instances):
     values = {(r["task"],*key(r),r["method"]): r for r in records}
     repeats = {(*key(r),r["method"],int(r["replicate"])): r for r in read(OUT/"volume_repeats.csv")}
     assert len(records) == len(values) == 480 and len(repeats) == 240
+    exact = {(r["task"], *key(r)): r for r in read(OUT/"exact_runs.csv")}
+    assert len(exact) == 150
     table, data = [], []
     for meta in sorted(instances, key=key):
         h,p,i = key(meta)
@@ -73,6 +75,13 @@ def instance_rows(instances):
                 delta = np.mean(obs) if obs else ""
                 row[f"{task}_{q}"] = delta
                 cells.append(f"{delta:.3f}" if obs else "---")
+        for task in ("axion","mori"):
+            for q in (100,500 if task=="mori" else 1000):
+                col = f"u_{q}"
+                obs = [] if task not in meta["tasks"] else [
+                    float(values[task,h,p,i,"quota"][col]) - float(exact[task,h,p,i][col])
+                    for i in (0,1)]
+                row[f"exact_{task}_{q}"] = np.mean(obs) if obs else ""
         data.append(row)
         table.append(" & ".join(cells) + r" \\")
     assert len(table) == 45
@@ -148,6 +157,46 @@ def matched_pools():
     tex_table("pool",table)
 
 
+def exact_tables(data):
+    """Pool only extrapolation scales, keeping both volume seeds within each polytope."""
+    effects = {(r["task"],r["h"],int(r["queries"])): r for r in read(OUT/"exact_effects.csv")}
+    for r in read(OUT/"volume_effects.csv"):
+        if r["replicate"] == "both" and r["metric"].startswith("u_"):
+            effects["volume",r["h"],int(r["metric"][2:])] = r
+    main, scales = [], []
+    for task in TASKS:
+        levels = ("35","50") if task=="volume" else SCALES
+        prefix = "exact" if task=="volume" else "exact_"+task
+        budget = 500 if task=="mori" else 1000
+        for h in (*levels, "pooled"):
+            fields = [task.title() if h==levels[0] else "", h, effects[task,h,100]["n"]]
+            for q in (100,budget):
+                result = effects[task,h,q]
+                col = f"{prefix}_{q}"
+                pairs = [r[col] for r in data if r[col]!="" and
+                         (r["h"]==h or (h=="pooled" and (task=="mori" or r["h"]!="30")))]
+                stats = paired_stats(pairs)
+                for k,v in stats.items():
+                    assert abs(float(result[k])-v) < 1e-10, (task,h,q,k)
+                if h == "pooled":
+                    assert len(pairs)==30
+                    tally = "/".join(result[c] for c in ("wins","ties","losses"))
+                    means = [f"{float(result[k]):.3f}" for k in ("exact_score","quota")]
+                    main.append(" & ".join([task.title() if q==100 else "",f"{q:,}",*means,
+                                            interval(result),tally])+r" \\")
+                else:
+                    fields.append(interval(result))
+            if h != "pooled":
+                scales.append(" & ".join(fields)+r" \\")
+        if task!="mori":
+            main.append(r"\midrule")
+            scales.append(r"\midrule")
+    tex_table("exact",main)
+    tex_table("exact_scale",scales)
+
+
 if __name__ == "__main__":
-    main_rows(instance_rows(prepare()))
+    data = instance_rows(prepare())
+    main_rows(data)
+    exact_tables(data)
     matched_pools()

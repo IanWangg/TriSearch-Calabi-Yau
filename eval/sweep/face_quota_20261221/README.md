@@ -20,8 +20,8 @@ The pooled pointwise 95% intervals are [0.234, 0.436] and [0.099, 0.354]. The ge
 ## Recorded searches
 
 - [Axion h = 30](results/axion_h30), [35](results/axion_h35) and [50](results/axion_h50) provide 90 traces of 1,000 fresh queries each.
-- [Mori h = 30](results/mori_h30), [35](results/mori_h35) and [50](results/mori_h50) provide 60 traces of 500 fresh queries each. The h = 30 direct LP verification checks both reported checkpoints.
-- The primary volume rows use [h = 30](../zero_shot_prior_20261124/results/concern1_test_h30/) and seed 0 of the [two-seed volume archive](../icml_revision_20261220/) at h = 35 and 50. [Exact Score](../exact_score_20261221/) is paired with both of the latter seeds.
+- [Mori h = 30](results/mori_h30), [35](results/mori_h35) and [50](results/mori_h50) provide 60 traces of 500 fresh queries each. At h = 30, both reported checkpoints were verified with the direct LP on all 20 starts for Face Quota and Exact Score.
+- The primary volume rows use [h = 30](../zero_shot_prior_20261124/results/concern1_test_h30/) and seed 0 of the [two-seed volume archive](../icml_revision_20261220/) at h = 35 and 50. [Exact Score](../exact_score_20261221/) is paired with both of the latter seeds and all 150 axion and Mori searches using their original seed.
 - All Uniform Jump rows come from [the original searches](../icml_controls_20261216/results/analysis/sources.csv). The collector checks their hashes, seeds, budgets, utilities and times against the archived data.
 
 The configuration field `rollout_seed_name` preserves the historical random stream. The actual selector is `face_stratified` with `face_cap=1`. The identifier `quota_r0` means Face Quota with base search seed 0. Every trace starts at query 0. For each subsequent query it records the objective, SHA-256 of the full state key and vector of mutable-face entries in order.
@@ -37,7 +37,9 @@ study=eval/sweep/face_quota_20261221
 exact=eval/sweep/exact_score_20261221
 (cd "$study" && sha256sum -c results/trajectories.sha256)
 (cd "$exact" && sha256sum -c results/trajectories.sha256)
+(cd "$exact" && sha256sum -c results/axion_mori.sha256)
 python "$exact/scripts/check.py"
+python "$exact/scripts/paired_objectives.py"
 python "$exact/scripts/paired.py"
 python "$study/scripts/collect_results.py"
 python "$study/scripts/archived_controls.py"
@@ -47,7 +49,7 @@ python "$study/scripts/make_tables.py"
 python "$study/scripts/make_release.py"
 ```
 
-The independent certificate and model checks are described in the [supplement README](results/supplement/README.md). The compressed replay bundle includes the test data, configuration and weights. Its `replay.py` supports the primary methods and the paired two-seed volume control.
+The independent certificate and model checks are described in the [supplement README](results/supplement/README.md). The compressed replay bundle includes the test data, configuration and weights. Its `replay.py` supports the primary methods and Exact Score on all three tasks. The two volume seeds are available at h = 35 and 50.
 
 ## Full searches
 
@@ -60,4 +62,4 @@ bash "$study/scripts/search.sh" axion 35 40
 bash "$study/scripts/search.sh" axion 50 20
 ```
 
-The three axion groups ran concurrently via `bash "$study/scripts/run_axion.sh"`. Reduce the final worker argument for smaller machines. Substitute `mori` for `axion` and use up to 20 workers per scale to reproduce the ray-count study. To check the h = 30 ray counts with the original direct solver, source `scripts/env.sh` from this study and run `python "$study/scripts/check_mori.py"`.
+The three axion groups ran concurrently via `bash "$study/scripts/run_axion.sh"`. Reduce the final worker argument for smaller machines. Substitute `mori` for `axion` and use up to 20 workers per scale to reproduce the ray-count study. To check the h = 30 ray counts with the original direct solver, source `scripts/env.sh` from this study and run `python "$study/scripts/check_mori.py"` for Face Quota or add `--method exact_score` for the measured-pool control.

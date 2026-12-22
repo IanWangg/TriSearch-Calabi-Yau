@@ -148,7 +148,7 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             elif kind == "face_mutation_befs":
                 algo = get_algorithm("face_mutation_befs", mutations_per_parent=spec.get("mutations_per_parent", 16))
                 algo.encoding = encoding
-            elif kind in ("surrogate", "random_pool"):
+            elif kind in ("surrogate", "random_pool", "exact_score"):
                 algo = SurrogateFaceBeFS(
                     name=algo_name,
                     mutations_per_parent=spec.get("mutations_per_parent", 16),
@@ -178,6 +178,7 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             symdiffs_eval: list[int] = []
             seen_dnas: list[tuple[int, ...]] = []
 
+            exact_expansions = []
             trace = None
             if spec.get("trace_dir"):
                 trace = Path(spec["trace_dir"]) / algo_name / f"p{p_idx}_s{s_idx}.jsonl"
@@ -212,6 +213,8 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
                         eval_dnas_by_gen.setdefault(int(g_i), []).append(dna)
 
             def on_expansion(ev: dict) -> None:
+                if kind == "exact_score" and ev["status"] == "ok":
+                    exact_expansions.append(algo.exact_expansion(ev))
                 if "score_sec" in ev:
                     score_secs.append(float(ev["score_sec"]))
                 g_i = ev.get("generation_index")
@@ -291,6 +294,8 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
             if trace is not None:
                 results[-1]["codebook_sha256"] = encoding.metadata["codebook_sha256"]
                 results[-1]["expansions"] = res.expansion_count
+            if kind == "exact_score":
+                results[-1]["exact_expansions"] = exact_expansions
         gc.collect()
         return results
 

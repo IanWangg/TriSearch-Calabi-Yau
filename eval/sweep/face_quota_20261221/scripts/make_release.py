@@ -83,7 +83,7 @@ def package(directory):
     files["cpu_pyg.py"] = (STUDY.parent/"icml_permutation_20261220/scripts/cpu_pyg.py").read_bytes()
     files["replay.py"] = (STUDY/"scripts/replay.py").read_bytes()
     files["README.md"] = (STUDY/"configs/replay.md").read_bytes()
-    for filename in ("instances.csv","starts.jsonl","per_start.csv","volume_repeats.csv"):
+    for filename in ("instances.csv","starts.jsonl","per_start.csv","volume_repeats.csv","exact_runs.csv"):
         files[filename] = (DATA/filename).read_bytes()
     pool = json.loads(files["pool.json"])
     indices = {tuple(c["dna"]):i for i,c in enumerate(pool["candidates"])}

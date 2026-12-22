@@ -16,9 +16,15 @@ case "$task" in
     *) exit 2 ;;
 esac
 name=${task}_h${h}
+case "${4:-quota}" in
+    quota) ;;
+    exact_score) study=eval/sweep/exact_score_20261221 ;;
+    *) exit 2 ;;
+esac
+mkdir -p "$study"/{logs,results}
 exec >> "$study/logs/$name.log" 2>&1
 date -u
-python "$study/scripts/launch.py" \
+python eval/sweep/face_quota_20261221/scripts/launch.py \
    --objective "$metric" --samples-file "$samples" --specs-json "$study/configs/$name.json" \
    --out-dir "$study/results/$name" --max-polytopes "$n" --num-starts 2 --budget "$budget" \
    --seed 0 --per-start-tasks --max-tasks-per-child 0 --cpu-workers "$workers" --surrogate-cpu

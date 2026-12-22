@@ -45,3 +45,37 @@ def test_exact_score_pool_order_and_budget(monkeypatch, goal, expected, parent):
     log = [x for x in algo.candidate_log if x["feasible"]]
     assert [i for _,i in sorted((x["rank"],i) for i,x in enumerate(log[:5]) if x["rank"] is not None)] == expected
     assert log[-1]["rank"] == 0
+
+
+@pytest.mark.parametrize("mori", [False, True])
+def test_exact_trace_replay(mori):
+    """Ties, negative log utilities and a budget that cuts through a pool."""
+    from eval.sweep.exact_score_20261221.scripts.check import check_search
+
+    # One face, with 24 tied pairs. Either member of the winning pair
+    # can be the first parent, but its admission order must be respected.
+    sign = 1 if mori else -1
+    costs = [60] + [50 - (q - 1) // 2 for q in range(1, 49)] + [32, 20]
+    rows = [dict(query=q, version=1, objective=sign * v,
+                 dna=[q, 0] if q <= 48 else [47, q - 48]) for q, v in enumerate(costs)]
+    retained = [q for high in range(48, 32, -2) for q in (high-1, high)]
+    edges = [
+        dict(parent_dna=[0, 0], before=0, feasible=48, proposals=52, evaluated=48,
+             retained_queries=retained),
+        dict(parent_dna=[47, 0], before=48, feasible=40, proposals=45, evaluated=2,
+             retained_queries=[50, 49]),
+    ]
+    run = dict(objective_queries=50, budget_overshoot=0, termination_reason="budget_exhausted",
+               init_raw=60*sign, best_raw=20*sign, init_utility=-60, best_utility=-20,
+               curve_utility={"0": -60, "50": -20}, curve_raw={"0": 60*sign, "50": 20*sign},
+               expansions=2, exact_expansions=edges)
+    check_search(run, rows, budget=50, minimize=mori)
+    with pytest.raises(AssertionError):
+        check_search(run, rows, budget=50, minimize=not mori)
+    edges[1]["parent_dna"] = [48, 0]
+    with pytest.raises(AssertionError):
+        check_search(run, rows, budget=50, minimize=mori)
+    edges[1]["parent_dna"] = [47, 0]
+    edges[1]["evaluated"] = 3
+    with pytest.raises(AssertionError):
+        check_search(run, rows, budget=50, minimize=mori)

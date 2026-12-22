@@ -1,0 +1,12 @@
+[
+  {
+    "name": "exact_score_r0",
+    "kind": "exact_score",
+    "rollout_seed_name": "r2_dpp_map",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "trace_dir": "eval/sweep/exact_score_20261221/results/mori_h50/queries"
+  }
+]

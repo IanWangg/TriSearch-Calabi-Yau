@@ -45,6 +45,13 @@ def time_and_effects(panel, exact):
             h, p, i = key(row)
             data[row["task"], h, row["method"]][p, i] = row
     if exact:
+        for r in read(EXACT/"exact_runs.csv"):
+            if int(r["shared"]):
+                h, p, i = key(r)
+                group = data[r["task"], h, "exact_score"]
+                assert (p, i) not in group
+                assert r["seed"] == data[r["task"], h, "quota"][p, i]["seed"]
+                group[p, i] = r
         times = {key(r): r["wall_sec"] for r in read(EXACT/"pools.csv") if r["replicate"] == "0"}
         for r in read(EXACT/"volume_repeats.csv"):
             h, p, i = key(r)
@@ -75,6 +82,8 @@ def time_and_effects(panel, exact):
                 for q in CHECKPOINTS:
                     if q <= budget:
                         vals[method, q] = means(f"u_{q}")
+            if exact:
+                assert len(group) == (2 if task == "volume" and h == 30 else 3)
             for a in group:
                 a["frontier"] = int(not any(
                     b["minutes"] <= a["minutes"] and b["utility"] >= a["utility"] and

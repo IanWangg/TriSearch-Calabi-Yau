@@ -11,7 +11,7 @@ episodes and evaluating it against uniform face selection, see the
 See [method names and comparison scope](docs/cyjump_search.md) for the mapping from archived run identifiers to paper labels.
 
 The [Face Quota study](eval/sweep/face_quota_20261221/) provides the [current manuscript data and frozen models](eval/sweep/face_quota_20261221/results/supplement/), all 90 Axion and 60 Mori traces, and paired analyses against Uniform Jump for all three objectives.
-The [Exact Score study](eval/sweep/exact_score_20261221/) provides the 120 additional two-seed volume controls and independent numerical checks.
+The [Exact Score study](eval/sweep/exact_score_20261221/) provides 270 complete trajectories across all three tasks, including [paired Axion and Mori results](eval/sweep/exact_score_20261221/results/supplement/exact_effects.csv) and independent volume checks.
 
 The [repeated volume searches](eval/sweep/icml_revision_20261220/) include
 all 600 raw trajectories, their SHA256 checksums and a solver-free check of

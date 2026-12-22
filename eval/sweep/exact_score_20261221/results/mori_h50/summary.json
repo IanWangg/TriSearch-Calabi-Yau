@@ -1,0 +1,89 @@
+{
+  "objective": "min_mori_cap",
+  "goal": "min",
+  "raw_label": "mori_rays",
+  "utility_label": "-mori_rays",
+  "n_starts": 20,
+  "n_polytopes": 10,
+  "budget": 500,
+  "methods": {
+    "exact_score_r0": {
+      "best_raw": {
+        "mean": 57.15,
+        "ci_low": 55.89875,
+        "ci_high": 58.451249999999995
+      },
+      "best_utility": {
+        "mean": -57.15,
+        "ci_low": -58.50125,
+        "ci_high": -55.9
+      },
+      "gain_utility": {
+        "mean": 59.1,
+        "ci_low": 46.95,
+        "ci_high": 71.4
+      },
+      "curve_raw": {
+        "0": {
+          "mean": 116.25,
+          "ci_low": 103.54875,
+          "ci_high": 127.65
+        },
+        "50": {
+          "mean": 90.75,
+          "ci_low": 82.49875,
+          "ci_high": 98.45125
+        },
+        "100": {
+          "mean": 85.05,
+          "ci_low": 78.35,
+          "ci_high": 91.75125
+        },
+        "250": {
+          "mean": 66.15,
+          "ci_low": 63.3,
+          "ci_high": 69.05
+        },
+        "500": {
+          "mean": 57.15,
+          "ci_low": 55.8,
+          "ci_high": 58.5
+        }
+      },
+      "curve_utility": {
+        "0": {
+          "mean": -116.25,
+          "ci_low": -127.65,
+          "ci_high": -103.54875
+        },
+        "50": {
+          "mean": -90.75,
+          "ci_low": -98.45125,
+          "ci_high": -82.49875
+        },
+        "100": {
+          "mean": -85.05,
+          "ci_low": -91.75125,
+          "ci_high": -78.35
+        },
+        "250": {
+          "mean": -66.15,
+          "ci_low": -69.05,
+          "ci_high": -63.3
+        },
+        "500": {
+          "mean": -57.15,
+          "ci_low": -58.5,
+          "ci_high": -55.8
+        }
+      },
+      "mean_queries": 500.0,
+      "mean_wall_sec": 8630.350849999999,
+      "mean_score_sec": 0.00015000000000000001,
+      "symdiff_p50": 10.8,
+      "symdiff_p90": 40.63000000000001,
+      "mean_unique_faces_per_gen": 14.543300000000002,
+      "vs": {}
+    }
+  }
+}

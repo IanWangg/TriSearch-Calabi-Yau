@@ -16,12 +16,16 @@ Join observations by `task`, `h`, `polytope_index` and `start_index`. The two st
 | `quota_pool.csv` | Figure 4, with first choices and second choices on 12 faces |
 | `pool_controls.csv`, `pool_effects.csv`, `pool_rows.tex` | Fixed proposal limit of 128 for the comparisons with Random Pool and Top 16 |
 | `selection_runs.csv`, `selection_effects.csv` | Volume diagnostic with random priorities under the same quota and Top 16. The earlier h = 35 Face Quota seed is distinct |
+| `exact_runs.csv`, `exact_effects.csv` | Exact Score runs and paired gains over this control for axion (90 runs) and Mori (60 runs) at search seed 0 |
+| `exact_rows.tex`, `exact_scale_rows.tex` | The three-task comparison with Exact Score, pooled above training and by scale |
 | `volume_repeats.csv`, `volume_effects.csv`, `pools.csv` | Two search seeds on 30 larger volume polytopes, with 120 runs per method and statistics for the first and subsequent pools |
 | `quota/`, `exact_score/` | Winning tuples, candidate-level audit tables and compressed rational certificates for the paired volume searches |
-| `mori_direct.csv` | Direct LP checks of 40 incumbents at h = 30 |
-| `per_instance.csv`, `instance_rows.tex` | The 45 paired rows of the final table. The last two gains compare Face Quota with Exact Score on volume |
+| `mori_direct.csv`, `mori_exact_direct.csv` | Direct LP checks of Face Quota and Exact Score at h = 30, with 40 checkpoints each |
+| `per_instance.csv`, `instance_rows.tex` | The 45 paired rows of the final table. The CSV also includes axion and Mori gains over Exact Score in the `exact_axion_*` and `exact_mori_*` columns. The original `exact_*` columns with numeric suffixes are the volume gains |
 
 For a query count b, subtract Uniform Jump from Face Quota using `u_b`. Average the two differences within each polytope, then average across polytopes. The pooled extrapolation rows combine h = 35 and 50 for continuous tasks and h = 30, 35 and 50 for Mori. In each case there are 30 polytopes. Sort by h and index, draw 20,000 samples of 30 polytopes with replacement using NumPy `default_rng(194)` and take the 2.5 and 97.5 percentiles of their means. Each interval is pointwise. For scale-specific results use the actual number of polytopes at that scale. In the repeated experiment average over the two seeds as well as the two starts before resampling. Seed 0 of Face Quota overlaps 60 primary volume runs.
+
+For the axion and Mori controls, match `exact_runs.csv` with the `quota` rows of `per_start.csv` at the same task, scale, polytope and start. Both methods use seed 0 with the same derived rollout seed. Subtract Exact Score from Face Quota and apply the same paired procedure. The `first_gap` column is the best feasible first child utility minus the best utility among the learned first selections. Ties count as hits. The columns `pools` and `quota_pools` count parent expansions in the two searches. For volume, use `volume_effects.csv` with `replicate=both` for the pooled table.
 
 The figure cohort has `shared=1`. Pareto membership uses unrounded mean time and mean final utility within a task and scale. Search time includes screening and objective calls. Different machine loads, scoring devices and the h = 30 Mori solvers limit timing comparisons.
 

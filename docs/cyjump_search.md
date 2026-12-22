@@ -18,7 +18,7 @@ In the repeated volume experiment, `_r0` and `_r1` denote base search seeds 0 an
 
 Use **Uniform Jump** as the general reference baseline. Keep matched-pool controls for interpreting the source of a gain. Exclude Flip Quota (`local`) from future comparisons, recommendations and discussion. Its priority was designed for the volume objective. Keep the historical data, audit records and reproduction code intact.
 
-The paper uses Face Quota throughout. The primary comparison uses search seed 0 for 240 paired starts across three objectives. The additional volume comparison pairs 120 Face Quota searches from the [600-run archive](../eval/sweep/icml_revision_20261220/) with [120 Exact Score searches](../eval/sweep/exact_score_20261221/). Sixty of the Face Quota searches also occur in the main comparison. Keep the full historical archive available for verification.
+The paper uses Face Quota throughout. The primary comparison uses search seed 0 for 240 paired starts across three objectives. The additional volume comparison pairs 120 Face Quota searches from the [600-run archive](../eval/sweep/icml_revision_20261220/) with [120 Exact Score searches](../eval/sweep/exact_score_20261221/). Sixty of the Face Quota volume searches also occur in the main comparison. On axion and Mori, Exact Score uses exactly the 90 and 60 respective Face Quota starts and the same base seed 0. Each pair shares its initial proposals. Keep the full historical archive available for verification.
 
 ## Exact Score baseline
 

@@ -82,6 +82,8 @@ def setup(h,p):
 def recorded_seed(task, method, h, p, i, replicate):
     if replicate == 0 and method != 'exact_score':
         table, field = 'per_start.csv', 'seed'
+    elif replicate == 0 and method == 'exact_score' and task in ('axion', 'mori'):
+        table, field = 'exact_runs.csv', 'seed'
     elif task == 'volume' and h > 30 and method in ('exact_score', 'quota'):
         table, field = 'volume_repeats.csv', 'rollout_seed'
     else:

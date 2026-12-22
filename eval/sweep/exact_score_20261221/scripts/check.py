@@ -14,34 +14,58 @@ sys.path.insert(0, str(PREV / "scripts"))
 from solutions import get_retries
 
 
-def check_search(run, rows):
-    assert run["objective_queries"] == 1000 and run["budget_overshoot"] == 0
+def check_search(run, rows, *, budget=1000, minimize=False):
+    """Replay the measured queue and quota from the raw queries, including tied scores."""
+    assert run["objective_queries"] == budget and run["budget_overshoot"] == 0
     assert run["termination_reason"] == "budget_exhausted"
-    assert len(rows) == 1001 and len({tuple(r["dna"]) for r in rows}) == 1001
-    incumbent = -math.inf
-    curve = run["curve"]
+    assert len(rows) == len({tuple(r["dna"]) for r in rows}) == budget + 1
+    volume = "curve" in run
+    if volume:
+        assert not minimize
+        curve = run["curve"]
+        expansions = run["expansions"]
+    else:
+        curve = run["curve_utility"]
+        expansions = run["exact_expansions"]
+        assert run["expansions"] == len(expansions)
+        assert rows[0]["objective"] == run["init_raw"]
+        assert curve["0"] == run["init_utility"]
+    # Heap priorities always increase from best to worst. For volume, use
+    # the raw value to preserve the exact order used by the solver.
+    sign = 1 if minimize else -1
+    priority = [sign * r["objective"] for r in rows]
+    incumbent = math.inf
     for i, row in enumerate(rows):
         assert row["query"] == i and row["version"] == 1
-        assert 0 < row["objective"] < math.inf
-        incumbent = max(incumbent, row["objective"])
+        value = row["objective"]
+        assert math.isfinite(value)
+        if minimize:
+            assert value >= 0 and value == int(value)
+        if volume:
+            assert value > 0
+        incumbent = min(incumbent, priority[i])
         if str(i) in curve:
-            assert math.log(incumbent) == curve[str(i)]
-    assert set(curve) == {"0","50","100","250","500","1000"}
-    assert run["best_lnV"] == curve["1000"]
-    queue = [(-rows[0]["objective"], 0, rows[0]["dna"])]
+            if not volume:
+                assert run["curve_raw"][str(i)] == sign * incumbent
+            assert (math.log(-incumbent) if volume else -incumbent) == curve[str(i)]
+    assert set(curve) == {str(q) for q in (0, 50, 100, 250, 500, 1000) if q <= budget}
+    assert run["best_lnV" if volume else "best_utility"] == curve[str(budget)]
+    if not volume:
+        assert run["best_raw"] == sign * incumbent
+    queue = [(priority[0], 0, rows[0]["dna"])]
     before = seq = 0
-    for ev in run["expansions"]:
+    for ev in expansions:
         parent = ev["parent_dna"]
         assert heapq.heappop(queue)[2] == parent
         n = ev["evaluated"]
         assert ev["before"] == before and 0 <= ev["feasible"] <= ev["proposals"] <= 128
-        assert n == min(1000-before, ev["feasible"])
+        assert n == min(budget-before, ev["feasible"])
         retained = ev["retained_queries"]
         assert len(set(retained)) == len(retained) == min(n, 16)
         siblings = range(before+1, before+n+1)
         assert set(retained).issubset(siblings)
         rank = {q:i for i,q in enumerate(retained)}
-        ordered = sorted(siblings, key=lambda q:(-rows[q]["objective"], rank.get(q, n)))
+        ordered = sorted(siblings, key=lambda q:(priority[q], rank.get(q, n)))
         count = Counter()
         tier = {}
         for q in ordered:
@@ -53,9 +77,9 @@ def check_search(run, rows):
         assert ordered[:16] == retained
         for q in retained:
             seq += 1
-            heapq.heappush(queue,(-rows[q]["objective"],seq,rows[q]["dna"]))
+            heapq.heappush(queue,(priority[q],seq,rows[q]["dna"]))
         before += n
-    assert before == 1000
+    assert before == budget
 
 
 def check(prepare=False, partial=False):
