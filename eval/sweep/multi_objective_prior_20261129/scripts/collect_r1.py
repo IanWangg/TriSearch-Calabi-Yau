@@ -219,11 +219,12 @@ def main() -> None:
     parser.add_argument("--starts-per-poly", type=int, default=2)
     parser.add_argument("--workers", type=int, default=28)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--traj-dir", default=None)
     args = parser.parse_args()
 
     from core.cytools_config import configure_cytools
     configure_cytools(worker=True)
-    traj_dir = STUDY_DIR / "data" / args.objective / "trajectories_r1"
+    traj_dir = Path(args.traj_dir) if args.traj_dir else (STUDY_DIR / "data" / args.objective / "trajectories_r1")
 
     for split, max_p in (("train", args.train_polys), ("dev", args.dev_polys)):
         for h11 in args.h11_values:

@@ -279,7 +279,7 @@ def _load_split(cache_dir: Path, split: str, h11_values: list[int]) -> tuple[dic
 
 
 def _make_model(variant: str, device: torch.device, dropout: float = 0.10):
-    if variant == "v2_circuits_pd":
+    if variant in ("v2_circuits_pd", "v2_circuits_pd_pair_unif"):
         return StateSurrogateV2(
             hidden_channels=64, mp_layers=4, use_edge_circuits=True,
             use_primal_dual=True, use_triangle_dual=False,
@@ -299,6 +299,8 @@ def _loss_cfg(variant: str) -> tuple[str, float, float]:
         return "listnet", 0.5, 0.0
     if "mse" in variant:
         return "standardized_mse", 0.5, 0.0
+    if "pair_unif" in variant:
+        return "pairwise_top", 0.5, 0.0
     return "pairwise_top", 0.5, 1.5
 
 

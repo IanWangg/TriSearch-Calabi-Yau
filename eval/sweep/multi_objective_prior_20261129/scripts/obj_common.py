@@ -41,6 +41,15 @@ OBJECTIVE_SPECS = {
         "utility_label": "ln(f/Mpl)",
         "raw_label": "ln(f/Mpl)",
     },
+    "max_lightest_axion_wgc": {
+        "name": "max_lightest_axion_wgc",
+        "goal": "max",
+        "mori_cap_backend": None,
+        "raw_to_utility": lambda v: float(v),
+        "utility_to_raw": lambda u: float(u),
+        "utility_label": "ln(fS/Mpl)",
+        "raw_label": "ln(fS/Mpl)",
+    },
     "max_kcup": {
         "name": "max_kcup",
         "goal": "max",

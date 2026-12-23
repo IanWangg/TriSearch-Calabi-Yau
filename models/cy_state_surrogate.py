@@ -341,26 +341,36 @@ def group_ranking_loss(
     """Within-polytope ranking loss over a group of feasible states.
 
     scores: (n,) predicted state scores
-    targets: (n,) true ln(V) values for states on the SAME polytope
+    targets: (n,) true utility values for states on the SAME polytope
     """
     n = scores.numel()
     if n < 2:
         return scores.sum() * 0.0
     if mode == "listnet":
-        scale = targets.std(unbiased=False).clamp_min(0.5)
+        std = targets.std(unbiased=False)
+        if std < 1e-5:
+            return scores.sum() * 0.0
+        scale = std.clamp_min(1e-3)
         shifted = (targets - targets.max()) / scale
         p_true = torch.softmax(shifted / float(tau), dim=0)
         return -(p_true * torch.log_softmax(scores, dim=0)).sum()
     if mode == "pairwise_top":
+        std = targets.std(unbiased=False)
+        if std < 1e-5:
+            return scores.sum() * 0.0
+        scale = std.clamp_min(1e-3)
         diff_y = targets.unsqueeze(1) - targets.unsqueeze(0)  # (n, n)
-        valid = diff_y > 1e-4
+        min_gap = torch.clamp(scale * 1e-4, min=1e-7)
+        valid = diff_y > min_gap
         if not valid.any():
             return scores.sum() * 0.0
-        scale = targets.std(unbiased=False).clamp_min(0.5)
-        y_max = targets.max()
-        # Top-heavy weight: emphasize pairs where the better item is near the group maximum
-        top_weight = torch.exp(float(top_gamma) * ((targets - y_max) / scale).clamp(-6.0, 0.0))
-        weights = (diff_y.clamp_min(0.0) / scale) * top_weight.unsqueeze(1)
+        if float(top_gamma) == 0.0:
+            weights = diff_y.clamp_min(0.0) / scale
+        else:
+            y_max = targets.max()
+            # Top-heavy weight: emphasize pairs where the better item is near the group maximum
+            top_weight = torch.exp(float(top_gamma) * ((targets - y_max) / scale).clamp(-6.0, 0.0))
+            weights = (diff_y.clamp_min(0.0) / scale) * top_weight.unsqueeze(1)
         diff_s = scores.unsqueeze(1) - scores.unsqueeze(0)
         pair_loss = F.softplus(-diff_s)
         w_valid = weights[valid]
