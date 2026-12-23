@@ -13,6 +13,7 @@ import numpy as np
 import torch
 from torch_geometric.data import Batch
 
+from core.canonical_two_face_geometry import CanonicalStateBuilder, collate_canonical_states
 from core.two_face_geometry_v2 import StateV2Builder, collate_v2_states
 from eval.algorithm.cyopt_ga import CyoptEncoding, CyoptGAAlgorithm
 from eval.algorithm.face_mutation import FaceMutationBeFS
@@ -63,7 +64,15 @@ class SurrogateEnsembleScorer:
             model.eval()
             self.models.append(model)
         self._needs_v1 = any(getattr(m, "model_config", {}).get("version") == "v1" for m in self.models)
-        self.builder = StateV2Builder(max_polytopes=64, max_face_entries=100_000)
+        versions = {getattr(m, "model_config", {}).get("version", "v2") for m in self.models}
+        self._is_v3 = ("v3" in versions)
+        if self._is_v3 and versions != {"v3"}:
+            raise ValueError(f"Cannot mix v3 canonical checkpoints with other versions: {versions}.")
+        self.builder = (
+            CanonicalStateBuilder(max_polytopes=64, max_face_entries=100_000)
+            if self._is_v3
+            else StateV2Builder(max_polytopes=64, max_face_entries=100_000)
+        )
 
     def _score_graphs(
         self,
@@ -78,7 +87,11 @@ class SurrogateEnsembleScorer:
             return empty, empty, None, None
         has_parent = (parent_graph is not None) and (emb_mode == "delta")
         all_graphs = [parent_graph, *graphs] if has_parent else graphs
-        batch = collate_v2_states(all_graphs).to(self.device)
+        batch = (
+            collate_canonical_states(all_graphs).to(self.device)
+            if self._is_v3
+            else collate_v2_states(all_graphs).to(self.device)
+        )
         all_scores, all_feas, all_embs = [], [], []
         with torch.no_grad():
             for model in self.models:

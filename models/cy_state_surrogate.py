@@ -514,6 +514,9 @@ def build_surrogate_from_config(config: dict, device: str | torch.device = "cpu"
         return StateSurrogateV1(**kwargs).to(device)
     if version == "v2":
         return StateSurrogateV2(**kwargs).to(device)
+    if version == "v3":
+        from models.canonical_cy_pairformer import CanonicalCYPairformer
+        return CanonicalCYPairformer(**kwargs).to(device)
     if version == "tabular_mlp":
         return StateSurrogateTabularMLP(**kwargs).to(device)
     raise ValueError(f"Unknown surrogate version: {version!r}")

@@ -8,7 +8,11 @@ from reward_functions.max_tri import MaxTriangulationReward
 from reward_functions.max_cy_volume import MaxCYVolumeReward
 from reward_functions.max_kcup import MaxKcupReward
 from reward_functions.max_lightest_axion_f import MaxLightestAxionFReward
-from reward_functions.max_lightest_axion_wgc import MaxLightestAxionWGCReward
+from reward_functions.max_lightest_axion_wgc import (
+    MaxLightestAxionWGCReward,
+    MaxWGCMaxSFReward,
+    MaxWGCSpectralReward,
+)
 from reward_functions.max_toric_cy_volume import MaxToricCYVolumeReward
 from reward_functions.min_mori_cap import MORI_CAP_BACKENDS, MinMoriCapReward
 
@@ -20,6 +24,8 @@ SUPPORTED_REWARDS = (
     "max_kcup",
     "max_lightest_axion_f",
     "max_lightest_axion_wgc",
+    "max_wgc_max_sf",
+    "max_wgc_spectral",
     "max_toric_cy_volume",
     "min_mori_cap",
 )
@@ -64,6 +70,10 @@ def get_reward(name: str, *, cy_volume_reward_transform: str = "raw",
         return MaxLightestAxionFReward()
     if normalized == "max_lightest_axion_wgc":
         return MaxLightestAxionWGCReward()
+    if normalized == "max_wgc_max_sf":
+        return MaxWGCMaxSFReward()
+    if normalized == "max_wgc_spectral":
+        return MaxWGCSpectralReward()
     if normalized == "max_toric_cy_volume":
         return MaxToricCYVolumeReward()
     if normalized == "min_mori_cap":
@@ -102,6 +112,16 @@ def get_objective(name: str, *, reward: Reward | None = None) -> Callable:
             raise TypeError(
                 "max_lightest_axion_wgc objective requires a MaxLightestAxionWGCReward instance."
             )
+        return wgc_reward.metric
+    if normalized == "max_wgc_max_sf":
+        wgc_reward = reward if reward is not None else MaxWGCMaxSFReward()
+        if not isinstance(wgc_reward, MaxWGCMaxSFReward):
+            raise TypeError("max_wgc_max_sf objective requires a MaxWGCMaxSFReward instance.")
+        return wgc_reward.metric
+    if normalized == "max_wgc_spectral":
+        wgc_reward = reward if reward is not None else MaxWGCSpectralReward()
+        if not isinstance(wgc_reward, MaxWGCSpectralReward):
+            raise TypeError("max_wgc_spectral objective requires a MaxWGCSpectralReward instance.")
         return wgc_reward.metric
     if normalized == "max_toric_cy_volume":
         volume_reward = reward if reward is not None else MaxToricCYVolumeReward()
