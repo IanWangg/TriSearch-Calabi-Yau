@@ -504,4 +504,31 @@ def test_canonical_pairformer_extensive_invariance_and_gradients():
     assert model.node_pot_head[0].weight.grad is not None
 
 
+def test_single_model_surrogate_scorer_api(tmp_path):
+    """Verify SurrogateScorer accepts a single checkpoint path directly and matches legacy list input."""
+    from eval.algorithm.surrogate_face_befs import SurrogateEnsembleScorer, SurrogateScorer
+
+    assert SurrogateEnsembleScorer is SurrogateScorer
+    model = CanonicalCYPairformer(
+        hidden_channels=32, pair_channels=16, num_layers=2, num_heads=4, spectral_channels=4, dropout=0.0,
+    ).eval()
+    ckpt = tmp_path / "single_v3.pt"
+    torch.save({"model": model.state_dict(), "config": model.model_config}, ckpt)
+
+    sc_path = SurrogateScorer(ckpt, device="cpu")
+    sc_str = SurrogateScorer(str(ckpt), device="cpu")
+    sc_list = SurrogateScorer([ckpt], device="cpu")
+    builder = CanonicalStateBuilder()
+    gs = [
+        builder.build_from_two_face_data("sm_a", _cube_two_face_data(flip_first=False)),
+        builder.build_from_two_face_data("sm_b", _cube_two_face_data(flip_first=True)),
+    ]
+    a, _, _, _ = sc_path._score_graphs(gs)
+    b, _, _, _ = sc_str._score_graphs(gs)
+    c, _, _, _ = sc_list._score_graphs(gs)
+    np.testing.assert_allclose(a, b, atol=1e-12)
+    np.testing.assert_allclose(a, c, atol=1e-12)
+
+
+
 

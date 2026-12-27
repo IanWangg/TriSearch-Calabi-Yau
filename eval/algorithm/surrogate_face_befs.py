@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 import heapq
 import math
 from pathlib import Path
+from collections.abc import Sequence
 import time
 from typing import Any
 
@@ -50,13 +51,16 @@ def _attach_v1_features(static_inv, graphs: list) -> None:
         )
 
 
-class SurrogateEnsembleScorer:
-    """Batch GPU/CPU scorer supporting 1 or more StateSurrogateV2 (or V1) checkpoints."""
+class SurrogateScorer:
+    """Batch GPU/CPU scorer for a single frozen canonical model (or legacy checkpoint sequence)."""
 
-    def __init__(self, checkpoints: list[str | Path], device: str | torch.device = "cpu"):
+    def __init__(self, checkpoints: str | Path | Sequence[str | Path], device: str | torch.device = "cpu"):
         self.device = torch.device(device)
         self.models = []
-        self.checkpoints = [str(Path(p).expanduser().resolve()) for p in checkpoints]
+        ckpt_list = [checkpoints] if isinstance(checkpoints, (str, Path)) else list(checkpoints)
+        if not ckpt_list:
+            raise ValueError("SurrogateScorer requires at least one checkpoint.")
+        self.checkpoints = [str(Path(p).expanduser().resolve()) for p in ckpt_list]
         for ckpt in self.checkpoints:
             payload = torch.load(ckpt, map_location=self.device, weights_only=False)
             model = build_surrogate_from_config(payload["config"], device=self.device)
@@ -194,6 +198,10 @@ class SurrogateEnsembleScorer:
         if return_delta_emb or emb_mode is not None:
             return mean_sc, std_sc, mean_fe, out_emb
         return mean_sc, std_sc, mean_fe
+
+
+# Backward-compatible alias for archived multi-checkpoint scripts.
+SurrogateEnsembleScorer = SurrogateScorer
 
 
 def solve_plackett_luce_temp(scores: np.ndarray, target_ess: float) -> float:

@@ -133,7 +133,8 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
         scorer = None
         if kind == "surrogate":
             device_str = f"cuda:{_WORKER_GPU}" if _WORKER_GPU is not None else "cpu"
-            scorer = _get_scorer(tuple(spec["checkpoints"]), device_str)
+            ckpts = (spec["checkpoint"],) if "checkpoint" in spec else tuple(spec["checkpoints"])
+            scorer = _get_scorer(ckpts, device_str)
 
         results = []
         for s_idx, st in enumerate(starts):
