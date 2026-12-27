@@ -179,3 +179,14 @@ data/cy/favorable_large_v1/*.log
 !/eval/sweep/face_quota_20261221/
 /eval/sweep/face_quota_20261221/logs/
 /eval/sweep/face_quota_20261221/**/*.partial
+
+# Canonical Pairformer (CYJump single-model & multi-objective studies)
+!/eval/sweep/canonical_pairformer_20261222/
+/eval/sweep/canonical_pairformer_20261222/cache/
+/eval/sweep/canonical_pairformer_20261222/checkpoints/
+/eval/sweep/canonical_pairformer_20261222/data/
+/eval/sweep/canonical_pairformer_20261222/logs/
+/eval/sweep/canonical_pairformer_20261222/**/queries/
+/eval/sweep/canonical_pairformer_20261222/**/*.pt
+/eval/sweep/canonical_pairformer_20261222/**/*.pth
+/eval/sweep/canonical_pairformer_20261222/**/*.partial

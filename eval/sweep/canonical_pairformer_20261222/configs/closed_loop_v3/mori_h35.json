@@ -1,0 +1,17 @@
+[
+  {
+    "name": "v3_quota_r0",
+    "kind": "surrogate",
+    "rollout_seed_name": "r2_dpp_map",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "checkpoints": [
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/mori_r2_v3/r2_v3_s0.pt",
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/mori_r2_v3/r2_v3_s1.pt",
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/mori_r2_v3/r2_v3_s2.pt"
+    ],
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/closed_loop_v3/mori_h35/queries"
+  }
+]

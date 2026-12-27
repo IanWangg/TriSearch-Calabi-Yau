@@ -1,0 +1,23 @@
+[
+  {
+    "name": "cyopt_ga_cached",
+    "kind": "cyopt_ga_cached",
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/large_scale_wgc/wgc_h60_baselines/queries"
+  },
+  {
+    "name": "exact_score_r0",
+    "kind": "exact_score",
+    "rollout_seed_name": "r2_dpp_map",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/large_scale_wgc/wgc_h60_baselines/queries"
+  },
+  {
+    "name": "face_mutation_befs",
+    "kind": "face_mutation_befs",
+    "mutations_per_parent": 16,
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/large_scale_wgc/wgc_h60_baselines/queries"
+  }
+]

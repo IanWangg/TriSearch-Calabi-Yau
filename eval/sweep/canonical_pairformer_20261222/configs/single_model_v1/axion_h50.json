@@ -1,0 +1,28 @@
+[
+  {
+    "name": "v3_s0",
+    "kind": "surrogate",
+    "rollout_seed_name": "r2_dpp_map",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "checkpoints": [
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/axion_r2_v3/r2_v3_s0.pt"
+    ],
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/single_model_v1/axion_h50/queries"
+  },
+  {
+    "name": "mori_nosize_s0",
+    "kind": "surrogate",
+    "rollout_seed_name": "r2_dpp_map",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "checkpoints": [
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/axion_r2_mori_nosize/r2_mori_nosize_s0.pt"
+    ],
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/single_model_v1/axion_h50/queries"
+  }
+]

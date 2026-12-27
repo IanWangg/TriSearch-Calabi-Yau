@@ -281,3 +281,227 @@ def test_canonical_pairformer_face_quota_rollout_and_gpu_latency(tmp_path):
         print(f"[v3_latency_128_h11_35] {elapsed_ms:.1f} ms")
         assert sc.shape == (128,) and torch.isfinite(sc).all()
         assert elapsed_ms < 250.0, f"v3 128-candidate build+forward took {elapsed_ms:.1f} ms"
+
+
+def test_canonical_pairformer_v35_invariance_group_delta_and_gradients():
+    """Verify V3.5 (no sizes + Mori Gram R^T R + Group-Centered Node Delta) invariances and grads."""
+    torch.manual_seed(17)
+    model = CanonicalCYPairformer(
+        hidden_channels=32, pair_channels=16, num_layers=2, num_heads=4, spectral_channels=4, dropout=0.0,
+        use_size_scalars=False, use_mori_gram=True, use_group_centered_delta=True,
+    ).eval()
+    # Config round-trip
+    rebuilt = build_surrogate_from_config(model.model_config, device="cpu")
+    rebuilt.load_state_dict(model.state_dict())
+
+    builder = CanonicalStateBuilder()
+    g0 = builder.build_from_two_face_data("v35_base", _cube_two_face_data(flip_first=False))
+    g1 = builder.build_from_two_face_data("v35_flip", _cube_two_face_data(flip_first=True))
+
+    # 1. Singleton groups produce identical output to group_ids=None (delta == 0.0)
+    with torch.no_grad():
+        s_none, _, e_none = model(collate_canonical_states([g0, g1]))
+        s_sing, _, _ = model(collate_canonical_states([g0, g1]), group_ids=torch.tensor([0, 1]))
+        s_grp, _, e_grp = model(collate_canonical_states([g0, g1]), group_ids=torch.tensor([0, 0]))
+        s_rev, _, _ = model(collate_canonical_states([g1, g0]), group_ids=torch.tensor([0, 0]))
+
+    assert torch.allclose(s_none, s_sing, atol=1e-6)
+    # Embeddings remain strictly pool-independent; scores differ when group-centered delta is active
+    assert torch.allclose(e_none, e_grp, atol=1e-6)
+    assert not torch.allclose(s_none, s_grp, atol=1e-6)
+    # Candidate-order equivariance
+    assert abs(s_grp[0].item() - s_rev[1].item()) < 1e-5
+    assert abs(s_grp[1].item() - s_rev[0].item()) < 1e-5
+
+    # 2. Exact GL(4,Z) + shared node/face relabeling invariance on a multi-candidate group
+    rng = np.random.default_rng(23)
+    u = _signed_permutation(rng) @ _shear(1, 3, -2)
+    d0_raw = _cube_two_face_data(flip_first=False)
+    d1_raw = _cube_two_face_data(flip_first=True)
+    u_t = torch.as_tensor(u, dtype=d0_raw.x.dtype)
+    d0_u = d0_raw.clone(); d0_u.x = d0_raw.x @ u_t.T
+    d1_u = d1_raw.clone(); d1_u.x = d1_raw.x @ u_t.T
+    g0_u = builder.build_from_two_face_data("v35_u0", d0_u)
+    g1_u = builder.build_from_two_face_data("v35_u1", d1_u)
+    # Also test shared point-index permutation invariance across the group
+    perm = torch.from_numpy(rng.permutation(g0_u.num_points).astype(np.int64))
+    inv_perm = torch.empty_like(perm)
+    inv_perm[perm] = torch.arange(g0_u.num_points)
+    def _permute_state(st):
+        return CanonicalStateData(
+            pairings=st.pairings[perm],
+            pi_q=st.pi_q[perm][:, perm],
+            q_basis=st.q_basis[:, perm],
+            tri_points=inv_perm[st.tri_points],
+            tri_kappa=st.tri_kappa.clone(),
+            tri_facets=st.tri_facets.clone(),
+            circuit_points=inv_perm[st.circuit_points],
+            circuit_alpha=st.circuit_alpha.clone(),
+            num_points=st.num_points, num_facets=st.num_facets, h_dim=st.h_dim,
+            num_triangles=st.num_triangles, num_circuits=st.num_circuits,
+        )
+    with torch.no_grad():
+        s_u, _, e_u = model(collate_canonical_states([_permute_state(g0_u), _permute_state(g1_u)]), group_ids=torch.tensor([0, 0]))
+    assert torch.allclose(s_grp, s_u, atol=1e-4), f"V3.5 GL(4,Z)+perm drift: {s_grp} vs {s_u}"
+    assert torch.allclose(e_grp, e_u, atol=1e-4)
+
+    # 3. Finite gradients through Mori Gram + Group-Centered Delta + Spectral Readout
+    model.train()
+    batch = collate_canonical_states([g0, g1])
+    sc, _, _ = model(batch, group_ids=torch.tensor([0, 0]))
+    loss = group_ranking_loss(sc, torch.tensor([0.1, 0.4]), mode="pairwise_top", top_gamma=0.0)
+    model.zero_grad()
+    loss.backward()
+    assert model.delta_scale.grad is not None and torch.isfinite(model.delta_scale.grad).all()
+    assert model.delta_scale.grad.abs().item() > 0.0
+    for name, p in model.named_parameters():
+        if p.grad is not None:
+            assert torch.isfinite(p.grad).all(), f"Non-finite grad in {name}"
+
+
+def test_prior_anchor_online_ranker_invariance_and_adaptation():
+    from eval.algorithm.online_ranker import PriorAnchorOnlineRanker
+
+    rng = np.random.default_rng(42)
+    n, d, L = 80, 16, 6
+    embs = rng.normal(size=(n, d)).astype(np.float32)
+    embs /= np.linalg.norm(embs, axis=1, keepdims=True)
+    dnas = [tuple(int(x) for x in rng.integers(0, 4, size=L)) for _ in range(n)]
+    true_w = rng.normal(size=d)
+    # True utility driven by embedding + one strong face allele (pos=0, val=2)
+    u = embs @ true_w + np.array([1.5 if dna[0] == 2 else 0.0 for dna in dnas])
+    # Deliberately anti-correlated bad zero-shot prior
+    bad_prior = -0.8 * u + 0.2 * rng.normal(size=n)
+
+    # 1. Below min_samples, returns exact raw prior scores
+    rk_small = PriorAnchorOnlineRanker(mode="emb_face", min_samples=16)
+    rk_small.observe_batch(bad_prior[:8], embs[:8], dnas[:8], u[:8])
+    rk_small.fit()
+    np.testing.assert_allclose(rk_small.predict(bad_prior[8:16], embs[8:16], dnas[8:16]), bad_prior[8:16])
+
+    # 2. Scale/shift invariance to u -> 50 * u - 1000
+    rk1 = PriorAnchorOnlineRanker(mode="emb_face", lam_beta=0.05, lam_w=0.25, lam_b=0.50)
+    rk2 = PriorAnchorOnlineRanker(mode="emb_face", lam_beta=0.05, lam_w=0.25, lam_b=0.50)
+    rk1.observe_batch(bad_prior[:50], embs[:50], dnas[:50], u[:50])
+    rk2.observe_batch(bad_prior[:50], embs[:50], dnas[:50], 50.0 * u[:50] - 1000.0)
+    rk1.fit()
+    rk2.fit()
+    p1 = rk1.predict(bad_prior[50:], embs[50:], dnas[50:])
+    p2 = rk2.predict(bad_prior[50:], embs[50:], dnas[50:])
+    np.testing.assert_allclose(p1, p2, atol=1e-4)
+
+    # 3. Recovers strong positive correlation on held-out 30 states despite anti-correlated prior
+    from scipy.stats import spearmanr
+    rho_prior = float(spearmanr(bad_prior[50:], u[50:]).statistic)
+    rho_adapt = float(spearmanr(p1, u[50:]).statistic)
+    assert rho_prior < -0.5 and rho_adapt > 0.7, f"Expected adaptation rescue: prior={rho_prior:.3f}, adapt={rho_adapt:.3f}"
+
+
+def test_multiface_seeding_crossover_and_online_ranker_rollout(tmp_path):
+    """Verify fair Multi-Face Seeding + Crossover + Online Ranker rollout for CYJump and Uniform Jump."""
+    from eval.algorithm.cyopt_ga import CyoptEncoding
+    from eval.algorithm.surrogate_face_befs import SurrogateEnsembleScorer, SurrogateFaceBeFS
+    from eval.rollout import run_rollout
+    from mdp.cy_rollout import CYRandomRolloutEngine, build_cy_rollout_collection, create_transition_pool, load_cy_sample_rows
+    from reward_functions import get_objective, get_reward
+
+    rows = load_cy_sample_rows(str(H11_20_SAMPLE), max_rows=1)
+    model = CanonicalCYPairformer(
+        hidden_channels=32, pair_channels=16, num_layers=2, num_heads=4, spectral_channels=4, dropout=0.0,
+        use_size_scalars=False, use_mori_gram=True, use_group_centered_delta=True,
+    ).eval()
+    ckpt = tmp_path / "dummy_v35.pt"
+    torch.save({"model": model.state_dict(), "config": model.model_config}, ckpt)
+    scorer = SurrogateEnsembleScorer([ckpt], device="cpu")
+    reward = get_reward("max_lightest_axion_wgc")
+    objective = get_objective("max_lightest_axion_wgc", reward=reward)
+
+    with create_transition_pool(num_workers=1) as pool:
+        col = build_cy_rollout_collection(
+            rows, include_points_interior_to_facets=False, neighbor_mode="two_neighbors",
+            transition_pool=pool, include_two_face_metadata=True,
+        )
+        engine = CYRandomRolloutEngine(
+            collection=col, include_points_interior_to_facets=False, neighbor_mode="two_neighbors",
+            reward_function=reward, state_cache_mode="lru", max_hot_states=1000, transition_pool=pool,
+        )
+        st = col.initial_states[0]
+        encoding = CyoptEncoding([st], seed=123, max_points=12, samples=200)
+
+        # 1. CYJump with Multi-Face Seeding + Crossover + Online Adaptation
+        algo_cj = SurrogateFaceBeFS(
+            name="cyjump_mf_online_test", mutations_per_parent=4, pool_size=16,
+            mode="surrogate", selection_rule="face_stratified", face_cap=1,
+            crossover_fraction=0.25, crossover_cap=2,
+            init_seed_count=4, init_seed_pool_size=16,
+            online_mode="emb_face", online_min_samples=4,
+            utility_fn=lambda v: float(v),
+            scorer=scorer, encoding=encoding,
+        )
+        res_cj = run_rollout(
+            st, algo_cj, engine, objective_function=objective, objective_goal="max",
+            batch_objective_function=(lambda states: engine.objective_values(states, "max_lightest_axion_wgc")),
+            objective_budget=12, seed=7, start_index=0, objective_name="max_lightest_axion_wgc",
+        )
+        assert res_cj.objective_queries == 12 and res_cj.budget_overshoot == 0
+        assert any(c["kind"] == "seed_multiface" for c in algo_cj.candidate_log)
+
+        # 2. Strict zero-prior Uniform Jump using the exact same seeding + crossover skeleton
+        algo_unif = SurrogateFaceBeFS(
+            name="uniform_mf_test", mutations_per_parent=4, pool_size=16,
+            mode="random_pool", selection_rule="uniform",
+            crossover_fraction=0.25,
+            init_seed_count=4, init_seed_pool_size=16,
+            encoding=encoding,
+        )
+        res_unif = run_rollout(
+            st, algo_unif, engine, objective_function=objective, objective_goal="max",
+            batch_objective_function=(lambda states: engine.objective_values(states, "max_lightest_axion_wgc")),
+            objective_budget=12, seed=7, start_index=0, objective_name="max_lightest_axion_wgc",
+        )
+        assert res_unif.objective_queries == 12 and res_unif.budget_overshoot == 0
+        assert abs(res_cj.initial_objective - res_unif.initial_objective) < 1e-12
+        assert any(c["kind"] == "seed_multiface" for c in algo_unif.candidate_log)
+
+
+def test_canonical_pairformer_extensive_invariance_and_gradients():
+    """Verify V3_Extensive (pure unary extensive divisor potential) batch-independence, GL(4,Z) invariance, and grads."""
+    torch.manual_seed(23)
+    model = CanonicalCYPairformer(
+        hidden_channels=32, pair_channels=16, num_layers=2, num_heads=4, spectral_channels=4, dropout=0.0,
+        use_size_scalars=False, use_mori_gram=True, use_group_centered_delta=False, use_extensive_node_head=True,
+    ).eval()
+    rebuilt = build_surrogate_from_config(model.model_config, device="cpu")
+    rebuilt.load_state_dict(model.state_dict())
+
+    builder = CanonicalStateBuilder()
+    d0 = _cube_two_face_data(flip_first=False)
+    d1 = _cube_two_face_data(flip_first=True)
+    rng = np.random.default_rng(31)
+    u_t = torch.as_tensor(_signed_permutation(rng) @ _shear(1, 3, -2), dtype=d1.x.dtype)
+    d1_tr = d1.clone()
+    d1_tr.x = d1.x @ u_t.T
+    g0 = builder.build_from_two_face_data("ext_base", d0)
+    g1 = builder.build_from_two_face_data("ext_flip", d1)
+    g1_tr = builder.build_from_two_face_data("ext_flip_tr", d1_tr)
+
+    with torch.no_grad():
+        s0_single, _, _ = model(collate_canonical_states([g0]))
+        s1_single, _, _ = model(collate_canonical_states([g1]))
+        s_pair, _, _ = model(collate_canonical_states([g0, g1]))
+        s1_tr, _, _ = rebuilt(collate_canonical_states([g1_tr]))
+
+    assert torch.allclose(s_pair[0], s0_single[0], atol=1e-5)
+    assert torch.allclose(s_pair[1], s1_single[0], atol=1e-5)
+    assert torch.allclose(s1_tr[0], s1_single[0], atol=1e-4)
+
+    model.train()
+    emb, h, _, _ = model.encode_backbone(collate_canonical_states([g0, g1]))
+    su = model.score_head(emb).squeeze(-1)
+    se = model.score_extensive_from_nodes(h, collate_canonical_states([g0, g1]).pt_mask)
+    (su.sum() + (su + se).sum()).backward()
+    assert model.extensive_scale.grad is not None
+    assert model.node_pot_head[0].weight.grad is not None
+
+
+

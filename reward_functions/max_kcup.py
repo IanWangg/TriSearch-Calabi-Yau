@@ -3,9 +3,38 @@ import warnings
 from typing import TYPE_CHECKING, Any, Dict
 
 import numpy as np
+import qpsolvers
+from scipy import sparse
 
 from reward_functions.common import Reward
 from core.cy_bounded_cache import BoundedLRU
+
+
+def _solve_highs_min_norm_qp(kcup, c: float = 1.0, constraint_error_tol: float = 0.05) -> np.ndarray | None:
+    """Solve the exact same L2 minimum-norm QP (min ||t||^2 s.t. H t >= c) via HiGHS."""
+    hp = np.asarray(kcup.hyperplanes(), dtype=np.float64)
+    if hp.size == 0:
+        return None
+    n = hp.shape[1]
+    P = 2.0 * sparse.identity(n, dtype=np.float64, format="csc")
+    q = np.zeros(n, dtype=np.float64)
+    G = -sparse.csc_matrix(hp, dtype=np.float64)
+    for power in (0, 6, 12):
+        scale = float(c) * (2.0 ** -power)
+        h = np.full(hp.shape[0], -scale, dtype=np.float64)
+        try:
+            sol = qpsolvers.solve_qp(P, q, G, h, solver="highs")
+        except Exception:
+            sol = None
+        if sol is None or not np.isfinite(sol).all():
+            continue
+        tip = np.asarray(sol, dtype=np.float64) / (2.0 ** -power)
+        if not np.isfinite(tip).all():
+            continue
+        max_viol = float(np.max(G.dot(tip)) + c)
+        if max_viol <= constraint_error_tol:
+            return tip
+    return None
 
 if TYPE_CHECKING:
     from mdp.cy_triangulation_state import CYTriangulationState
@@ -62,7 +91,13 @@ class MaxKcupReward(Reward):
                         break
         if tip is None or not np.isfinite(tip).all():
             warnings.warn(
-                f"max_kcup mosek tip solver failed for state '{state_key}'; retrying with osqp.",
+                f"max_kcup mosek tip solver failed for state '{state_key}'; retrying with qpsolvers highs QP.",
+                RuntimeWarning,
+            )
+            tip = _solve_highs_min_norm_qp(kcup, c=1.0, constraint_error_tol=0.05)
+        if tip is None or not np.isfinite(tip).all():
+            warnings.warn(
+                f"max_kcup tip solver failed for state '{state_key}'; retrying with osqp.",
                 RuntimeWarning,
             )
             tip = kcup.tip_of_stretched_cone(c=1, backend="osqp")

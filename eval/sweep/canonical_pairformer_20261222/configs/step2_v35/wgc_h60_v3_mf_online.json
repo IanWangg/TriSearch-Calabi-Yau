@@ -1,0 +1,46 @@
+[
+  {
+    "name": "v3_mf_cross_online",
+    "kind": "surrogate",
+    "rollout_seed_name": "fair_mf_cross_v1",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "crossover_fraction": 0.2,
+    "crossover_cap": 4,
+    "init_seed_count": 16,
+    "init_seed_pool_size": 128,
+    "online_mode": "emb_face",
+    "online_lam_beta": 0.05,
+    "online_lam_w": 0.25,
+    "online_lam_b": 0.5,
+    "online_min_samples": 16,
+    "checkpoints": [
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_v3/r2_v3_s0.pt",
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_v3/r2_v3_s1.pt",
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_v3/r2_v3_s2.pt"
+    ],
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/step2_v35/wgc_h60_v3_mf_online/queries"
+  },
+  {
+    "name": "v3_mf_cross",
+    "kind": "surrogate",
+    "rollout_seed_name": "fair_mf_cross_v1",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "crossover_fraction": 0.2,
+    "crossover_cap": 4,
+    "init_seed_count": 16,
+    "init_seed_pool_size": 128,
+    "online_mode": "none",
+    "checkpoints": [
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_v3/r2_v3_s0.pt",
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_v3/r2_v3_s1.pt",
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_v3/r2_v3_s2.pt"
+    ],
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/step2_v35/wgc_h60_v3_mf_online/queries"
+  }
+]

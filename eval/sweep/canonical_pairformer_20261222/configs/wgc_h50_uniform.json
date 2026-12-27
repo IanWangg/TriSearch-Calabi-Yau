@@ -1,0 +1,8 @@
+[
+  {
+    "name": "face_mutation_befs",
+    "kind": "face_mutation_befs",
+    "mutations_per_parent": 16,
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/wgc_eval_h50_uniform/queries"
+  }
+]

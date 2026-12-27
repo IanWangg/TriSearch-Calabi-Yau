@@ -18,6 +18,14 @@ In the repeated volume experiment, `_r0` and `_r1` denote base search seeds 0 an
 
 Use **Uniform Jump** as the general reference baseline. Keep matched-pool controls for interpreting the source of a gain. Exclude Flip Quota (`local`) from future comparisons, recommendations and discussion. Its priority was designed for the volume objective. Keep the historical data, audit records and reproduction code intact.
 
+## Paper reporting conventions (updated 2026-12-23)
+
+- **Query budget**: Uniformly report search curves and final performance up to a maximum budget of **500 queries** (`B = 500`, e.g., checkpoints `50, 100, 250, 500`).
+- **Uncertainty reporting**: Do **not** report `95% CI` in the manuscript; report **mean and cross-run standard error (`mean ± stderr`)** instead.
+- **No R1 / R2 or per-seed splits**: Do not split reported results by R1 vs R2 or by individual random seeds; average across runs and report unified summaries.
+- **Single-model framework (updated 2026-12-27)**: `CYJump` uses a **single frozen canonical model** (no multi-seed ensembling) with `Face Quota` (`P = 128`, `K = 16`, `face_cap = 1`, `B = 500`), giving a simpler unified framework with 3x lower neural scoring cost and stronger zero-shot stability at extreme scales (`h = 60`).
+- **Manuscript algorithm names & baseline scope**: Keep the established manuscript method names (`CYJump` with `Face Quota`) unchanged and omit all internal development/test model names (e.g., `V2`, `V3`, `TabularMLP`, `local`). Restrict paper baselines/controls strictly to **Uniform Jump**, **Exact Score** (as ablation), and **CYOpt**.
+
 The paper uses Face Quota throughout. The primary comparison uses search seed 0 for 240 paired starts across three objectives. The additional volume comparison pairs 120 Face Quota searches from the [600-run archive](../eval/sweep/icml_revision_20261220/) with [120 Exact Score searches](../eval/sweep/exact_score_20261221/). Sixty of the Face Quota volume searches also occur in the main comparison. On axion and Mori, Exact Score uses exactly the 90 and 60 respective Face Quota starts and the same base seed 0. Each pair shares its initial proposals. Keep the full historical archive available for verification.
 
 ## Exact Score baseline
@@ -27,7 +35,7 @@ Use **Exact Score** (`exact_score`) to measure what happens when search spends i
 | Operation per parent | Face Quota | Exact Score |
 |---|---|---|
 | Draw unseen single-face proposals before decoding | Up to 128 | Up to 128 |
-| Rank feasible edits by | Frozen ensemble score | Measured utility |
+| Rank feasible edits by | Frozen single-model score | Measured utility |
 | Objective queries charged | min(16, F, R) | min(F, R) |
 | Measured children inserted into the frontier | min(16, F, R) | min(16, F, R) |
 

@@ -80,11 +80,12 @@ class SurrogateEnsembleScorer:
         *,
         parent_graph=None,
         emb_mode: str = "delta",
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None]:
-        """Return (mean_score, std_score, mean_feas_logit_or_None, normalized_emb_or_None)."""
+        return_raw_score: bool = False,
+    ):
+        """Return (mean_score, std_score, mean_feas_logit_or_None, normalized_emb_or_None[, raw_mean_score])."""
         if not graphs:
             empty = np.empty(0, dtype=np.float64)
-            return empty, empty, None, None
+            return (empty, empty, None, None, empty, empty) if return_raw_score else (empty, empty, None, None)
         has_parent = (parent_graph is not None) and (emb_mode == "delta")
         all_graphs = [parent_graph, *graphs] if has_parent else graphs
         batch = (
@@ -92,12 +93,28 @@ class SurrogateEnsembleScorer:
             if self._is_v3
             else collate_v2_states(all_graphs).to(self.device)
         )
-        all_scores, all_feas, all_embs = [], [], []
+        same_poly_gids = (
+            torch.zeros(len(all_graphs), dtype=torch.long, device=self.device)
+            if self._is_v3
+            else None
+        )
+        all_scores, all_raw_unary, all_raw_delta, all_feas, all_embs = [], [], [], [], []
         with torch.no_grad():
             for model in self.models:
-                sc, fe, emb = model(batch)
+                if self._is_v3 and getattr(model, "use_group_centered_delta", False):
+                    emb, h, _, _ = model.encode_backbone(batch)
+                    sc_unary = model.score_head(emb).squeeze(-1)
+                    sc_delta = model.score_delta_from_nodes(h, batch.pt_mask, group_ids=same_poly_gids)
+                    sc = sc_unary + sc_delta
+                    fe = model.feas_head(emb).squeeze(-1) if model.feas_head is not None else None
+                else:
+                    sc, fe, emb = model(batch)
+                    sc_unary = sc
+                    sc_delta = torch.zeros_like(sc)
                 if has_parent:
                     sc = sc[1:]
+                    sc_unary = sc_unary[1:]
+                    sc_delta = sc_delta[1:]
                     fe = fe[1:] if fe is not None else None
                     vec = (emb[1:] - emb[0:1]).double().cpu().numpy()
                     norms = np.linalg.norm(vec, axis=1, keepdims=True)
@@ -108,8 +125,11 @@ class SurrogateEnsembleScorer:
                     norms = np.linalg.norm(vec, axis=1, keepdims=True)
                     vec = np.where(norms > 1e-12, vec / np.maximum(norms, 1e-12), 0.0)
                     all_embs.append(vec)
+                raw_np = sc.double().cpu().numpy()
+                all_raw_unary.append(sc_unary.double().cpu().numpy())
+                all_raw_delta.append(sc_delta.double().cpu().numpy())
                 # Standardize per-batch child scores before ensembling so additive shifts don't bias std
-                sc_np = sc.double().cpu().numpy()
+                sc_np = raw_np.copy()
                 if len(sc_np) > 1:
                     sc_std = sc_np.std()
                     if sc_std > 1e-8:
@@ -122,12 +142,16 @@ class SurrogateEnsembleScorer:
         stack = np.stack(all_scores, axis=0)
         mean_sc = stack.mean(axis=0)
         std_sc = stack.std(axis=0) if stack.shape[0] > 1 else np.zeros_like(mean_sc)
+        raw_unary_mean = np.stack(all_raw_unary, axis=0).mean(axis=0)
+        raw_delta_mean = np.stack(all_raw_delta, axis=0).mean(axis=0)
         mean_fe = np.stack(all_feas, axis=0).mean(axis=0) if all_feas else None
         out_emb = None
         if all_embs:
             cat_e = np.concatenate(all_embs, axis=1)
             cat_norms = np.linalg.norm(cat_e, axis=1, keepdims=True)
             out_emb = np.where(cat_norms > 1e-12, cat_e / np.maximum(cat_norms, 1e-12), 0.0)
+        if return_raw_score:
+            return mean_sc, std_sc, mean_fe, out_emb, raw_unary_mean, raw_delta_mean
         return mean_sc, std_sc, mean_fe, out_emb
 
     def score_single_face_mutations(
@@ -139,6 +163,7 @@ class SurrogateEnsembleScorer:
         *,
         return_delta_emb: bool = False,
         emb_mode: str | None = None,
+        return_raw_score: bool = False,
     ):
         resolved_mode = emb_mode if emb_mode is not None else ("delta" if return_delta_emb else "none")
         graphs = []
@@ -159,6 +184,10 @@ class SurrogateEnsembleScorer:
         if self._needs_v1 and graphs:
             static_inv = self.builder.get_static_from_configuration(configuration)
             _attach_v1_features(static_inv, [parent_graph, *graphs] if parent_graph is not None else graphs)
+        if return_raw_score:
+            return self._score_graphs(
+                graphs, parent_graph=parent_graph, emb_mode=resolved_mode, return_raw_score=True
+            )
         mean_sc, std_sc, mean_fe, out_emb = self._score_graphs(
             graphs, parent_graph=parent_graph, emb_mode=resolved_mode
         )
@@ -380,19 +409,27 @@ def select_face_stratified(
     m: int,
     face_cap: int,
     rng: np.random.Generator,
+    crossover_cap: int | None = None,
 ) -> np.ndarray:
     """Exact Partition-Matroid greedy selection (at most face_cap per 2-face per tier, waterfall fill)."""
     n = len(scores)
     if m >= n:
         return np.lexsort((rng.random(n), -scores))
     cap = max(1, int(face_cap))
+    cross_cap = max(1, int(crossover_cap)) if crossover_cap is not None else None
     base_order = np.lexsort((rng.random(n), -scores))
     counts: dict[int, int] = {}
     tiers = np.empty(n, dtype=np.int64)
-    next_singleton = -1
+    next_singleton = -2
     for pos, idx in enumerate(base_order):
         f = faces[int(idx)]
         if f is None:
+            if cross_cap is not None:
+                fid = -1
+                occ = counts.get(fid, 0)
+                counts[fid] = occ + 1
+                tiers[pos] = occ // cross_cap
+                continue
             fid = next_singleton
             next_singleton -= 1
         else:
@@ -402,6 +439,43 @@ def select_face_stratified(
         tiers[pos] = occ // cap
     strat_order = base_order[np.argsort(tiers, kind="mergesort")]
     return strat_order[:m]
+
+
+def _draw_multi_face_seed_pool(
+    start_dna: tuple[int, ...],
+    bounds: list[tuple[int, int]],
+    known: set[tuple[int, ...]],
+    count: int,
+    rng: np.random.Generator,
+    k_probs: tuple[tuple[int, float], ...] = ((2, 0.50), (4, 0.30), (0, 0.20)),
+) -> list[tuple[int, ...]]:
+    """Draw up to `count` distinct multi-face DNAs from `start_dna` (k=0 means global random)."""
+    n_faces = len(bounds)
+    if n_faces == 0 or count <= 0:
+        return []
+    ks = [int(k) for k, _ in k_probs]
+    probs = np.asarray([float(p) for _, p in k_probs], dtype=np.float64)
+    probs = probs / probs.sum()
+    local: set[tuple[int, ...]] = set()
+    out: list[tuple[int, ...]] = []
+    for _ in range(max(100, 12 * count)):
+        k = int(rng.choice(ks, p=probs))
+        if k <= 0 or k >= n_faces:
+            cand = tuple(int(rng.integers(lo, hi + 1)) for lo, hi in bounds)
+        else:
+            d = list(start_dna)
+            chosen_pos = rng.choice(n_faces, size=k, replace=False)
+            for pos in chosen_pos:
+                lo, hi = bounds[int(pos)]
+                entry = int(rng.integers(lo, hi))
+                d[int(pos)] = entry + int(entry >= d[int(pos)])
+            cand = tuple(d)
+        if cand not in known and cand not in local:
+            local.add(cand)
+            out.append(cand)
+            if len(out) >= count:
+                break
+    return out
 
 
 def _draw_uniform_single_face_pool(
@@ -454,7 +528,16 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
     dpp_orth_score: bool = False
     face_cap: int = 1
     crossover_fraction: float = 0.0
+    crossover_cap: int | None = None
+    init_seed_count: int = 0
+    init_seed_pool_size: int = 128
     feas_prefilter: bool = False
+    online_mode: str = "none"                # "none", "emb", "emb_face", "face"
+    online_lam_beta: float = 0.05
+    online_lam_w: float = 0.25
+    online_lam_b: float = 0.50
+    online_min_samples: int = 16
+    utility_fn: Any = field(default=None, repr=False)
     scorer: SurrogateEnsembleScorer | None = field(default=None, repr=False)
     candidate_log: list = field(default_factory=list, repr=False)
 
@@ -529,7 +612,99 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
         if self.selection_rule == "dpp_permuted_scores":
             permutation_rng = np.random.default_rng(derive_seed(context.seed, "score_permutation"))
 
+        to_u = self.utility_fn if self.utility_fn is not None else (lambda v: -sign * float(v))
+        online_ranker = None
+        if self.mode == "surrogate" and self.online_mode != "none":
+            from eval.algorithm.online_ranker import PriorAnchorOnlineRanker
+
+            online_ranker = PriorAnchorOnlineRanker(
+                mode=self.online_mode,
+                lam_beta=self.online_lam_beta,
+                lam_w=self.online_lam_w,
+                lam_b=self.online_lam_b,
+                min_samples=self.online_min_samples,
+            )
+            _ms0, _ss0, _fe0, init_emb, init_raw_sc, _init_d = self.scorer.score_single_face_mutations(
+                configuration, init_rest, [], extra_restrictions=[init_rest],
+                emb_mode="raw", return_raw_score=True,
+            )
+            online_ranker.observe(float(init_raw_sc[0]), init_emb[0], start_dna, float(to_u(initial.objective)))
+
         try:
+            # Optional Step-0 Multi-Face Seeding (shared pool structure for CYJump & Uniform Jump)
+            if self.init_seed_count > 0 and self.mode in ("surrogate", "random_pool") and context.remaining_budget:
+                seed_dnas = _draw_multi_face_seed_pool(
+                    start_dna, self.encoding.bounds, known, self.init_seed_pool_size, rng
+                )
+                if seed_dnas:
+                    seed_rests = [restrictions_for_dna(cdna) for cdna in seed_dnas]
+                    t_s0 = time.perf_counter()
+                    seed_raw_emb = None
+                    seed_raw_sc = None
+                    if self.mode == "surrogate":
+                        if online_ranker is not None:
+                            seed_mean_sc, _sd, _fe, seed_raw_emb, seed_raw_sc, _seed_d = self.scorer.score_single_face_mutations(
+                                configuration, init_rest, [], extra_restrictions=seed_rests,
+                                emb_mode="raw", return_raw_score=True,
+                            )
+                        else:
+                            seed_mean_sc, _sd, _fe = self.scorer.score_single_face_mutations(
+                                configuration, init_rest, [], extra_restrictions=seed_rests,
+                            )
+                        seed_acq = seed_mean_sc
+                    else:
+                        seed_acq = rng.random(len(seed_dnas))
+                    seed_score_sec = time.perf_counter() - t_s0
+
+                    seed_feas_idx = []
+                    seed_cands = {}
+                    init_lnV = math.log(initial.objective) if initial.objective > 0 else None
+                    with context.generation(
+                        generation, parent_dna=list(start_dna), parent_objective=initial.objective,
+                        pool_size=len(seed_dnas), score_sec=seed_score_sec,
+                    ):
+                        for idx, cdna in enumerate(seed_dnas):
+                            known.add(cdna)
+                            cand = context.materialize_candidate(self.encoding, cdna)
+                            if cand is None:
+                                context.reject(cdna, "non_solid_cone")
+                                continue
+                            seed_feas_idx.append(idx)
+                            seed_cands[idx] = cand
+                        if seed_feas_idx:
+                            sf_arr = np.asarray(seed_feas_idx, dtype=np.int64)
+                            m_seed = min(self.init_seed_count, len(sf_arr), context.remaining_budget)
+                            if self.mode == "surrogate":
+                                order = np.lexsort((rng.random(len(sf_arr)), -seed_acq[sf_arr]))
+                                chosen_seed = sf_arr[order[:m_seed]].tolist()
+                            else:
+                                chosen_rel = rng.choice(len(sf_arr), size=m_seed, replace=False)
+                                chosen_seed = sf_arr[chosen_rel].tolist()
+                            for rank_i, idx in enumerate(chosen_seed):
+                                cdna = seed_dnas[idx]
+                                cand = seed_cands[idx]
+                                val = context.evaluate_candidate(cand, dna=cdna)
+                                if online_ranker is not None:
+                                    online_ranker.observe(
+                                        float(seed_raw_sc[idx]), seed_raw_emb[idx], cdna, float(to_u(val))
+                                    )
+                                dlnV = float(math.log(val) - init_lnV) if (val > 0 and init_lnV is not None) else None
+                                du = float((val - initial.objective) if context.goal == "max" else (initial.objective - val))
+                                self.candidate_log.append({
+                                    "algorithm": self.name, "generation_index": generation,
+                                    "kind": "seed_multiface", "face": None,
+                                    "face_symdiff": sum(
+                                        len(set(a[1]) ^ set(b[1])) for a, b in zip(init_rest, seed_rests[idx])
+                                    ),
+                                    "feasible": True, "objective": float(val), "dlnV": dlnV,
+                                    "delta_utility": du, "score": float(seed_acq[idx]), "rank": rank_i,
+                                })
+                                sequence += 1
+                                heapq.heappush(frontier, (sign * val, sequence, cdna, cand))
+                                if not context.remaining_budget:
+                                    break
+                    generation += 1
+
             while frontier and context.remaining_budget:
                 priority, _, parent_dna, parent_state = heapq.heappop(frontier)
                 parent_obj = sign * priority
@@ -592,25 +767,44 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
 
                 t_score0 = time.perf_counter()
                 delta_emb = None
+                raw_emb = None
+                raw_mean_sc = None
                 if self.mode == "surrogate":
-                    if self.selection_rule in ("dpp", "kdpp", "dpp_permuted_scores"):
+                    if online_ranker is not None:
+                        mean_sc, std_sc, mean_fe, raw_emb, raw_mean_sc, raw_delta_sc = self.scorer.score_single_face_mutations(
+                            configuration, parent_rest, single_muts,
+                            extra_restrictions=extra_rests or None, emb_mode="raw", return_raw_score=True,
+                        )
+                        if online_ranker.num_observations >= online_ranker.min_samples:
+                            online_ranker.fit()
+                            acq = online_ranker.predict(
+                                raw_mean_sc,
+                                raw_emb,
+                                [it["dna"] for it in pool_items],
+                                delta_scores=raw_delta_sc,
+                            )
+                        else:
+                            acq = mean_sc
+                    elif self.selection_rule in ("dpp", "kdpp", "dpp_permuted_scores"):
                         mean_sc, std_sc, mean_fe, delta_emb = self.scorer.score_single_face_mutations(
                             configuration, parent_rest, single_muts,
                             extra_restrictions=extra_rests or None, emb_mode="delta",
                         )
+                        acq = mean_sc
                     elif self.selection_rule == "dpp_raw":
                         mean_sc, std_sc, mean_fe, delta_emb = self.scorer.score_single_face_mutations(
                             configuration, parent_rest, single_muts,
                             extra_restrictions=extra_rests or None, emb_mode="raw",
                         )
+                        acq = mean_sc
                     else:
                         mean_sc, std_sc, mean_fe = self.scorer.score_single_face_mutations(
                             configuration, parent_rest, single_muts, extra_restrictions=extra_rests or None
                         )
-                    if self.selection_rule == "ensemble_ucb":
-                        acq = mean_sc + self.ucb_beta * std_sc
-                    else:
-                        acq = mean_sc
+                        if self.selection_rule == "ensemble_ucb":
+                            acq = mean_sc + self.ucb_beta * std_sc
+                        else:
+                            acq = mean_sc
                 elif self.mode == "exact_score":
                     # Do not consume proposal RNG for fictitious scores.
                     mean_fe = None
@@ -718,7 +912,9 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                         chosen_idx = f_arr[chosen_rel].tolist()
                     elif self.selection_rule == "face_stratified":
                         f_faces = [pool_items[int(i)]["canon_face"] for i in f_arr]
-                        chosen_rel = select_face_stratified(f_acq, f_faces, m_keep, self.face_cap, rng)
+                        chosen_rel = select_face_stratified(
+                            f_acq, f_faces, m_keep, self.face_cap, rng, crossover_cap=self.crossover_cap
+                        )
                         chosen_idx = f_arr[chosen_rel].tolist()
                     else:
                         raise ValueError(f"Unknown selection_rule: {self.selection_rule!r}")
@@ -729,6 +925,8 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                         cdna = item["dna"]
                         cand = candidates_by_idx[idx]
                         val = context.evaluate_candidate(cand, dna=cdna)
+                        if online_ranker is not None and raw_mean_sc is not None and raw_emb is not None:
+                            online_ranker.observe(float(raw_mean_sc[idx]), raw_emb[idx], cdna, float(to_u(val)))
                         if self.mode == "exact_score":
                             # Orient raw utility so higher scores enter the quota first.
                             acq[idx] = -sign * val

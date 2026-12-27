@@ -68,6 +68,39 @@ def _masked_log_mean_exp(x: torch.Tensor, mask: torch.Tensor, beta: float, dim: 
     return torch.where(has_any, out, torch.zeros_like(out))
 
 
+def _norm_weighted_pool(x: torch.Tensor, mask: torch.Tensor, dim: int = 1, eps: float = 1e-6) -> torch.Tensor:
+    """Scale-invariant perturbation pooling weighted by node L2 norm (zero 1/M dilution)."""
+    m = mask.to(x.dtype).unsqueeze(-1)
+    w = torch.linalg.vector_norm(x, dim=-1, keepdim=True) * m
+    denom = w.sum(dim=dim).clamp_min(eps)
+    return (x * w).sum(dim=dim) / denom
+
+
+def _group_center_nodes(h: torch.Tensor, pt_mask: torch.Tensor, group_ids: torch.Tensor) -> torch.Tensor:
+    """Subtract within-group mean node representation for every candidate in a same-polytope group.
+
+    Singleton groups yield identically zero residuals; multi-candidate groups cancel 100% of
+    static polytope background at the equivariant node level before pooling.
+    """
+    bsz = h.size(0)
+    if bsz <= 1:
+        return torch.zeros_like(h)
+    gid = group_ids.to(device=h.device, dtype=torch.long)
+    uniq, inv, counts = torch.unique(gid, return_inverse=True, return_counts=True)
+    if int(counts.max().item()) <= 1:
+        return torch.zeros_like(h)
+    n_g = uniq.size(0)
+    g_sum = h.new_zeros((n_g, h.size(1), h.size(2)))
+    g_sum.index_add_(0, inv, h)
+    g_mean = g_sum / counts.to(h.dtype).view(n_g, 1, 1)
+    h_tilde = (h - g_mean[inv]) * pt_mask.to(h.dtype).unsqueeze(-1)
+    # Explicitly zero singleton groups for exact numerical cleanliness
+    singleton = counts[inv] <= 1
+    if singleton.any():
+        h_tilde = h_tilde.masked_fill(singleton.view(bsz, 1, 1), 0.0)
+    return h_tilde
+
+
 class _CanonicalPairformerBlock(nn.Module):
     """One full Simplicial + Mori Factor + Primal-Dual + GLSM + Pairwise Matrix block."""
 
@@ -526,7 +559,7 @@ class _GLSMSpectralReadout(nn.Module):
 class _MultiSeedPMA(nn.Module):
     """Size-invariant multi-seed attention pooling over a variable-size set."""
 
-    def __init__(self, d_model: int, num_seeds: int = 4, num_heads: int = 4):
+    def __init__(self, d_model: int, num_seeds: int = 4, num_heads: int = 4, out_bias: bool = True):
         super().__init__()
         assert d_model % num_heads == 0
         self.num_seeds = int(num_seeds)
@@ -535,7 +568,7 @@ class _MultiSeedPMA(nn.Module):
         self.seeds = nn.Parameter(torch.randn(1, num_seeds, d_model) * 0.02)
         self.k_proj = nn.Linear(d_model, d_model, bias=False)
         self.v_proj = nn.Linear(d_model, d_model, bias=False)
-        self.out_proj = nn.Linear(num_seeds * d_model, d_model)
+        self.out_proj = nn.Linear(num_seeds * d_model, d_model, bias=out_bias)
 
     def forward(self, x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
         bsz, n, d = x.shape
@@ -563,12 +596,20 @@ class CanonicalCYPairformer(nn.Module):
         use_spectral_readout: bool = True,
         use_feas_head: bool = False,
         dropout: float = 0.10,
+        use_size_scalars: bool = True,
+        use_mori_gram: bool = False,
+        use_group_centered_delta: bool = False,
+        use_extensive_node_head: bool = False,
     ):
         super().__init__()
         self.hidden_channels = int(hidden_channels)
         self.pair_channels = int(pair_channels)
         self.num_layers = int(num_layers)
         self.use_spectral_readout = bool(use_spectral_readout)
+        self.use_size_scalars = bool(use_size_scalars)
+        self.use_mori_gram = bool(use_mori_gram)
+        self.use_group_centered_delta = bool(use_group_centered_delta)
+        self.use_extensive_node_head = bool(use_extensive_node_head)
         self.model_config = dict(
             version="v3",
             hidden_channels=self.hidden_channels,
@@ -579,6 +620,10 @@ class CanonicalCYPairformer(nn.Module):
             use_spectral_readout=self.use_spectral_readout,
             use_feas_head=bool(use_feas_head),
             dropout=float(dropout),
+            use_size_scalars=self.use_size_scalars,
+            use_mori_gram=self.use_mori_gram,
+            use_group_centered_delta=self.use_group_centered_delta,
+            use_extensive_node_head=self.use_extensive_node_head,
         )
 
         d = self.hidden_channels
@@ -588,7 +633,8 @@ class CanonicalCYPairformer(nn.Module):
         self.h_init = nn.Parameter(torch.randn(1, 1, d) * 0.02)
         self.h_diag_proj = nn.Linear(1, d)
         self.g_init = nn.Parameter(torch.randn(1, 1, d) * 0.02)
-        self.z_in = _mlp(4, dp, dp, dropout=0.0)
+        z_in_dim = 6 if self.use_mori_gram else 4
+        self.z_in = _mlp(z_in_dim, dp, dp, dropout=0.0)
         self.pf_in = _mlp(2, dp, dp, dropout=0.0)
 
         self.blocks = nn.ModuleList([
@@ -609,16 +655,56 @@ class CanonicalCYPairformer(nn.Module):
         self.pma_raw = _MultiSeedPMA(d, num_seeds=4, num_heads=num_heads)
         self.div_proj = _mlp(6 * d, 2 * d, d, dropout=dropout)
 
-        # Branch 3: Facet readout + pure dimension scalars
+        # Branch 3: Facet readout (+ optional legacy dimension scalars; disabled in v3.5)
         self.g_out_norm = _RMSNorm(d)
         self.g_pma = _MultiSeedPMA(d, num_seeds=2, num_heads=num_heads)
         self.fac_proj = _mlp(3 * d, d, d, dropout=dropout)
 
-        total_readout_dim = spec_dim + 2 * d + 4
+        size_dim = 4 if self.use_size_scalars else 0
+        total_readout_dim = spec_dim + 2 * d + size_dim
         self.readout_norm = nn.LayerNorm(total_readout_dim)
         self.emb_mlp = _mlp(total_readout_dim, 2 * d, d, dropout=dropout)
         self.score_head = _mlp(d, d, 1, dropout=0.0)
         self.feas_head = _mlp(d, d, 1, dropout=0.0) if use_feas_head else None
+
+        # Branch 4 (v3.5): Group-centered node-delta residual readout (eliminates 1/M dilution)
+        # Zero-bias linear maps ensure singleton groups (h_tilde == 0) contribute identically 0.0.
+        if self.use_group_centered_delta:
+            self.pma_delta = _MultiSeedPMA(d, num_seeds=4, num_heads=num_heads, out_bias=False)
+            self.delta_proj = nn.Sequential(
+                nn.Linear(4 * d, 2 * d, bias=False),
+                nn.SiLU(),
+                nn.Dropout(dropout) if dropout > 0.0 else nn.Identity(),
+                nn.Linear(2 * d, d, bias=False),
+            )
+            self.delta_norm = _RMSNorm(d)
+            self.delta_score_head = nn.Sequential(
+                nn.Linear(d, d, bias=False),
+                nn.SiLU(),
+                nn.Linear(d, 1, bias=False),
+            )
+            self.delta_scale = nn.Parameter(torch.tensor(0.25))
+        else:
+            self.pma_delta = None
+            self.delta_proj = None
+            self.delta_norm = None
+            self.delta_score_head = None
+            self.delta_scale = None
+
+        # Branch 5 (v3_extensive): Pure unary extensive (sum-pooled) canonical divisor potential.
+        # Unperturbed vertices cancel identically across siblings (zero 1/M dilution, zero batch dependence).
+        if self.use_extensive_node_head:
+            self.node_pot_norm = _RMSNorm(d)
+            self.node_pot_head = nn.Sequential(
+                nn.Linear(d, d),
+                nn.SiLU(),
+                nn.Linear(d, 1),
+            )
+            self.extensive_scale = nn.Parameter(torch.tensor(0.25))
+        else:
+            self.node_pot_norm = None
+            self.node_pot_head = None
+            self.extensive_scale = None
 
     def _build_initial_pair_and_pf(self, batch) -> tuple[torch.Tensor, torch.Tensor]:
         bsz = int(batch.num_graphs)
@@ -645,7 +731,29 @@ class CanonicalCYPairformer(nn.Module):
         a0 = a0.view(bsz, m_max, m_max)
         adj = (a0 > 0.0).to(a0.dtype)
         eye = torch.eye(m_max, device=a0.device, dtype=a0.dtype).unsqueeze(0).expand(bsz, -1, -1)
-        z0_raw = torch.stack((eye, batch.pi_q, torch.log1p(a0), adj), dim=-1)
+        if self.use_mori_gram:
+            # Exact canonical Mori-cone circuit Gram operator G = R_hat^T R_hat (sign-flip & GL(4,Z) invariant)
+            mori_g = batch.pi_q.new_zeros((bsz * m_max * m_max,))
+            mori_abs = batch.pi_q.new_zeros((bsz * m_max * m_max,))
+            if batch.circuit_points.size(0) > 0:
+                cb = batch.circuit_batch
+                cp = batch.circuit_points  # (C, 4)
+                ca = batch.circuit_alpha   # (C, 4)
+                ca_norm = torch.linalg.vector_norm(ca, dim=-1, keepdim=True).clamp_min(1e-8)
+                a_hat = ca / ca_norm  # (C, 4)
+                outer = a_hat.unsqueeze(2) * a_hat.unsqueeze(1)  # (C, 4, 4)
+                base_c = (cb * (m_max * m_max)).view(-1, 1, 1)
+                idx_c = (base_c + cp.unsqueeze(2) * m_max + cp.unsqueeze(1)).reshape(-1)
+                vals_c = outer.reshape(-1)
+                mori_g.index_add_(0, idx_c, vals_c)
+                mori_abs.index_add_(0, idx_c, vals_c.abs())
+            mori_g = mori_g.view(bsz, m_max, m_max)
+            mori_abs = mori_abs.view(bsz, m_max, m_max)
+            mori_g_log = torch.sign(mori_g) * torch.log1p(mori_g.abs())
+            mori_abs_log = torch.log1p(mori_abs)
+            z0_raw = torch.stack((eye, batch.pi_q, torch.log1p(a0), adj, mori_g_log, mori_abs_log), dim=-1)
+        else:
+            z0_raw = torch.stack((eye, batch.pi_q, torch.log1p(a0), adj), dim=-1)
         z0 = self.z_in(z0_raw) * pair_mask.to(a0.dtype).unsqueeze(-1)
 
         p = batch.pairings
@@ -654,7 +762,8 @@ class CanonicalCYPairformer(nn.Module):
         e_pf = self.pf_in(pf_raw) * pf_mask
         return z0, e_pf
 
-    def encode(self, batch) -> torch.Tensor:
+    def encode_backbone(self, batch) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Run equivariant Pairformer blocks and unary readout; return (emb_unary, h, z, g)."""
         if getattr(batch, "observation_kind", None) != "canonical_v3":
             raise ValueError("CanonicalCYPairformer requires a CollatedCanonicalBatch.")
         bsz = int(batch.num_graphs)
@@ -688,7 +797,7 @@ class CanonicalCYPairformer(nn.Module):
         ), dim=-1))
         parts.append(div_vec)
 
-        # Branch 3: Facet readout + pure dimension scalars
+        # Branch 3: Facet readout (+ optional legacy dimension scalars)
         gn = self.g_out_norm(g) * fac_mask.to(g.dtype).unsqueeze(-1)
         fac_vec = self.fac_proj(torch.cat((
             self.g_pma(gn, fac_mask),
@@ -697,19 +806,67 @@ class CanonicalCYPairformer(nn.Module):
         ), dim=-1))
         parts.append(fac_vec)
 
-        sizes = torch.stack((
-            torch.log1p(batch.num_points_per_graph.to(h.dtype)),
-            torch.log1p(batch.num_facets_per_graph.to(h.dtype)),
-            torch.log1p(batch.num_triangles_per_graph.to(h.dtype)),
-            torch.log1p(batch.num_circuits_per_graph.to(h.dtype)),
-        ), dim=-1)
-        parts.append(sizes)
+        if self.use_size_scalars:
+            sizes = torch.stack((
+                torch.log1p(batch.num_points_per_graph.to(h.dtype)),
+                torch.log1p(batch.num_facets_per_graph.to(h.dtype)),
+                torch.log1p(batch.num_triangles_per_graph.to(h.dtype)),
+                torch.log1p(batch.num_circuits_per_graph.to(h.dtype)),
+            ), dim=-1)
+            parts.append(sizes)
 
         fused = self.readout_norm(torch.cat(parts, dim=-1))
-        return self.emb_mlp(fused)
+        emb = self.emb_mlp(fused)
+        return emb, h, z, g
 
-    def forward(self, batch) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor]:
-        emb = self.encode(batch)
+    def score_delta_from_nodes(
+        self,
+        h: torch.Tensor,
+        pt_mask: torch.Tensor,
+        group_ids: torch.Tensor | None = None,
+        ref_mean: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Compute group-centered node-delta residual score (0.0 for singletons or when disabled)."""
+        if not self.use_group_centered_delta:
+            return h.new_zeros((h.size(0),))
+        if ref_mean is not None:
+            h_tilde = (h - ref_mean) * pt_mask.to(h.dtype).unsqueeze(-1)
+        else:
+            if group_ids is None:
+                return h.new_zeros((h.size(0),))
+            h_tilde = _group_center_nodes(h, pt_mask, group_ids)
+        # Scale-invariant perturbation pooling: PMA + norm-weighted + max + min
+        p_pma = self.pma_delta(h_tilde, pt_mask)
+        p_norm = _norm_weighted_pool(h_tilde, pt_mask)
+        p_max = _masked_max(h_tilde, pt_mask)
+        p_min = _masked_max(-h_tilde, pt_mask)
+        delta_vec = self.delta_proj(torch.cat((p_pma, p_norm, p_max, p_min), dim=-1))
+        # Preserve exact 0.0 when delta_vec == 0 (avoid RMSNorm 0/sqrt(eps) scaling noise)
+        d_norm = self.delta_norm(delta_vec)
+        return self.delta_scale * self.delta_score_head(d_norm).squeeze(-1)
+
+    def score_extensive_from_nodes(self, h: torch.Tensor, pt_mask: torch.Tensor) -> torch.Tensor:
+        """Compute pure unary extensive (unnormalized sum) divisor potential (0.0 when disabled)."""
+        if not self.use_extensive_node_head:
+            return h.new_zeros((h.size(0),))
+        phi = self.node_pot_head(self.node_pot_norm(h)).squeeze(-1) * pt_mask.to(h.dtype)
+        return (self.extensive_scale / 8.0) * phi.sum(dim=1)
+
+    def encode(self, batch) -> torch.Tensor:
+        emb, _, _, _ = self.encode_backbone(batch)
+        return emb
+
+    def forward(
+        self,
+        batch,
+        *,
+        group_ids: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor]:
+        emb, h, _, _ = self.encode_backbone(batch)
         score = self.score_head(emb).squeeze(-1)
+        if self.use_extensive_node_head:
+            score = score + self.score_extensive_from_nodes(h, batch.pt_mask)
+        if self.use_group_centered_delta and group_ids is not None:
+            score = score + self.score_delta_from_nodes(h, batch.pt_mask, group_ids=group_ids)
         feas = self.feas_head(emb).squeeze(-1) if self.feas_head is not None else None
         return score, feas, emb

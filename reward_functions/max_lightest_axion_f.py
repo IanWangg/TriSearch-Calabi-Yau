@@ -6,6 +6,7 @@ import numpy as np
 
 from core.cy_bounded_cache import BoundedLRU
 from reward_functions.common import Reward
+from reward_functions.max_kcup import _solve_highs_min_norm_qp
 
 if TYPE_CHECKING:
     from mdp.cy_triangulation_state import CYTriangulationState
@@ -34,7 +35,13 @@ def _stretched_kcup_tip(cy, state_key: str) -> np.ndarray:
                     break
     if tip is None or not np.isfinite(tip).all():
         warnings.warn(
-            f"max_lightest_axion_f mosek tip solver failed for state '{state_key}'; retrying with osqp.",
+            f"max_lightest_axion_f mosek tip solver failed for state '{state_key}'; retrying with qpsolvers highs QP.",
+            RuntimeWarning,
+        )
+        tip = _solve_highs_min_norm_qp(kcup, c=1.0, constraint_error_tol=0.05)
+    if tip is None or not np.isfinite(tip).all():
+        warnings.warn(
+            f"max_lightest_axion_f tip solver failed for state '{state_key}'; retrying with osqp.",
             RuntimeWarning,
         )
         tip = kcup.tip_of_stretched_cone(c=1, backend="osqp")

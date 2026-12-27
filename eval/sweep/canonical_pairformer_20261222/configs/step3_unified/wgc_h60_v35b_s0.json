@@ -1,0 +1,31 @@
+[
+  {
+    "name": "v35b_s0_1f",
+    "kind": "surrogate",
+    "rollout_seed_name": "r2_dpp_map",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "checkpoints": [
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_v35b/r2_v35b_s0.pt"
+    ],
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/step3_unified/wgc_h60_v35b_s0/queries"
+  },
+  {
+    "name": "v35b_s0_seed_only",
+    "kind": "surrogate",
+    "rollout_seed_name": "fair_seed_only_v1",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "crossover_fraction": 0.0,
+    "init_seed_count": 16,
+    "init_seed_pool_size": 128,
+    "checkpoints": [
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_v35b/r2_v35b_s0.pt"
+    ],
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/step3_unified/wgc_h60_v35b_s0/queries"
+  }
+]

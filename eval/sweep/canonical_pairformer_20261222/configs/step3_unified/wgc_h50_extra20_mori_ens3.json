@@ -1,0 +1,17 @@
+[
+  {
+    "name": "mori_nosize_ens3",
+    "kind": "surrogate",
+    "rollout_seed_name": "r2_dpp_map",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "checkpoints": [
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_mori_nosize/r2_mori_nosize_s0.pt",
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_mori_nosize/r2_mori_nosize_s1.pt",
+      "eval/sweep/canonical_pairformer_20261222/checkpoints/wgc_r2_mori_nosize/r2_mori_nosize_s2.pt"
+    ],
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/step3_unified/wgc_h50_extra20_mori_ens3/queries"
+  }
+]
