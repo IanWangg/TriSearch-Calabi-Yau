@@ -1,0 +1,24 @@
+[
+  {
+    "name": "v3_s0",
+    "kind": "surrogate",
+    "rollout_seed_name": "r2_dpp_map",
+    "mutations_per_parent": 16,
+    "pool_size": 128,
+    "face_cap": 1,
+    "selection_rule": "face_stratified",
+    "checkpoint": "eval/sweep/canonical_pairformer_20261222/checkpoints/volume_r2_v3/r2_v3_s0.pt",
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/single_model_v1/volume_h60_p10/queries"
+  },
+  {
+    "name": "face_mutation_befs",
+    "kind": "face_mutation_befs",
+    "mutations_per_parent": 16,
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/single_model_v1/volume_h60_p10/queries"
+  },
+  {
+    "name": "cyopt_ga_cached",
+    "kind": "cyopt_ga_cached",
+    "trace_dir": "eval/sweep/canonical_pairformer_20261222/results/single_model_v1/volume_h60_p10/queries"
+  }
+]

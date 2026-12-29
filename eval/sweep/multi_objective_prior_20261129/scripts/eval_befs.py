@@ -531,8 +531,14 @@ def main() -> None:
                     futures.append(gpu_pool.submit(_run_poly_algo, p))
 
             done_cnt = 0
+            failures = []
             for fut in as_completed(futures):
-                res_list = fut.result()
+                try:
+                    res_list = fut.result()
+                except Exception as exc:
+                    failures.append(exc)
+                    print(f"[EVAL {args.objective}] TASK FAILED ({type(exc).__name__}): {exc}", flush=True)
+                    continue
                 for rec in res_list:
                     handle.write(json.dumps(rec) + "\n")
                     new_rows.append(rec)
@@ -540,6 +546,8 @@ def main() -> None:
                 done_cnt += 1
                 if done_cnt == 1 or done_cnt % 5 == 0 or done_cnt == len(futures):
                     print(f"[EVAL {args.objective}] {done_cnt}/{len(futures)} tasks done ({time.perf_counter()-t0:.1f}s)", flush=True)
+            if failures:
+                raise RuntimeError(f"{len(failures)}/{len(futures)} tasks failed; first error: {failures[0]}") from failures[0]
         finally:
             if cpu_pool is not None:
                 cpu_pool.shutdown(wait=True, cancel_futures=True)
