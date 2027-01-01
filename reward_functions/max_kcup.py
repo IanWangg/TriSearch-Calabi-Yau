@@ -23,7 +23,7 @@ def _solve_highs_min_norm_qp(kcup, c: float = 1.0, constraint_error_tol: float =
         scale = float(c) * (2.0 ** -power)
         h = np.full(hp.shape[0], -scale, dtype=np.float64)
         try:
-            sol = qpsolvers.solve_qp(P, q, G, h, solver="highs")
+            sol = qpsolvers.solve_qp(P, q, G, h, solver="highs", time_limit=30.0)
         except Exception:
             sol = None
         if sol is None or not np.isfinite(sol).all():
@@ -75,12 +75,18 @@ class MaxKcupReward(Reward):
         tip = kcup.tip_of_stretched_cone(c=1, backend="mosek")
         if tip is None or not np.isfinite(tip).all():
             warnings.warn(
-                f"max_kcup mosek tip solver failed for state '{state_key}'; retrying with rescaled mosek.",
+                f"max_kcup mosek tip solver failed for state '{state_key}'; retrying with qpsolvers highs QP.",
+                RuntimeWarning,
+            )
+            tip = _solve_highs_min_norm_qp(kcup, c=1.0, constraint_error_tol=0.05)
+        if tip is None or not np.isfinite(tip).all():
+            warnings.warn(
+                f"max_kcup highs tip solver failed for state '{state_key}'; retrying with rescaled mosek.",
                 RuntimeWarning,
             )
             # min ||t||^2 subject to Ht >= c is homogeneous: t(c)/c = t(1).
             # Scale the constraint-check tolerance too, preserving the c=1 check.
-            for power in range(1, 17):
+            for power in (4, 8, 12, 16, 20):
                 scale = 2.0 ** -power
                 scaled = kcup.tip_of_stretched_cone(
                     c=scale, backend="mosek", constraint_error_tol=0.05 * scale,
@@ -89,12 +95,6 @@ class MaxKcupReward(Reward):
                     tip = np.asarray(scaled) / scale
                     if np.isfinite(tip).all():
                         break
-        if tip is None or not np.isfinite(tip).all():
-            warnings.warn(
-                f"max_kcup mosek tip solver failed for state '{state_key}'; retrying with qpsolvers highs QP.",
-                RuntimeWarning,
-            )
-            tip = _solve_highs_min_norm_qp(kcup, c=1.0, constraint_error_tol=0.05)
         if tip is None or not np.isfinite(tip).all():
             warnings.warn(
                 f"max_kcup tip solver failed for state '{state_key}'; retrying with osqp.",

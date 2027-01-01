@@ -20,10 +20,16 @@ def _stretched_kcup_tip(cy, state_key: str) -> np.ndarray:
     tip = kcup.tip_of_stretched_cone(c=1, backend="mosek")
     if tip is None or not np.isfinite(tip).all():
         warnings.warn(
-            f"max_lightest_axion_f mosek tip solver failed for state '{state_key}'; retrying with rescaled mosek.",
+            f"max_lightest_axion_f mosek tip solver failed for state '{state_key}'; retrying with qpsolvers highs QP.",
             RuntimeWarning,
         )
-        for power in range(1, 17):
+        tip = _solve_highs_min_norm_qp(kcup, c=1.0, constraint_error_tol=0.05)
+    if tip is None or not np.isfinite(tip).all():
+        warnings.warn(
+            f"max_lightest_axion_f highs tip solver failed for state '{state_key}'; retrying with rescaled mosek.",
+            RuntimeWarning,
+        )
+        for power in (4, 8, 12, 16, 20):
             scale = 2.0 ** -power
             scaled = kcup.tip_of_stretched_cone(
                 c=scale, backend="mosek", constraint_error_tol=0.05 * scale,
@@ -33,12 +39,6 @@ def _stretched_kcup_tip(cy, state_key: str) -> np.ndarray:
                 if np.isfinite(candidate).all():
                     tip = candidate
                     break
-    if tip is None or not np.isfinite(tip).all():
-        warnings.warn(
-            f"max_lightest_axion_f mosek tip solver failed for state '{state_key}'; retrying with qpsolvers highs QP.",
-            RuntimeWarning,
-        )
-        tip = _solve_highs_min_norm_qp(kcup, c=1.0, constraint_error_tol=0.05)
     if tip is None or not np.isfinite(tip).all():
         warnings.warn(
             f"max_lightest_axion_f tip solver failed for state '{state_key}'; retrying with osqp.",
