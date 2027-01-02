@@ -165,20 +165,81 @@ def _pointed(environment, rays, optimizer, tolerance, diagnostics):
 def _clarkson_reduce(environment, scaled, functional, tolerance, diagnostics):
     """Reduce a large pointed cone to a certificate-verified active superset S."""
     import mosek
+    from scipy.linalg import lu_factor, lu_solve, solve_triangular
 
     count, dimension = scaled.shape
     cross = scaled / (scaled @ functional)[:, None]
 
     selected = []
     in_selected = np.zeros(count, dtype=bool)
+
+    def mark_selected(candidate: int) -> bool:
+        if not in_selected[candidate]:
+            in_selected[candidate] = True
+            selected.append(candidate)
+            return True
+        return False
+
     for column in range(dimension):
-        for candidate in (int(np.argmin(cross[:, column])), int(np.argmax(cross[:, column]))):
-            if not in_selected[candidate]:
-                in_selected[candidate] = True
-                selected.append(candidate)
+        mark_selected(int(np.argmin(cross[:, column])))
+        mark_selected(int(np.argmax(cross[:, column])))
+
+    fast_sifting = os.environ.get("CY_DISABLE_FAST_MORI_CAP") != "1"
+    if fast_sifting and count > max(4 * dimension, 128):
+        # Deterministic random-direction extrema seed true extremal generators
+        # with zero LP solves; every non-selected ray still requires an explicit
+        # nonnegative conic reconstruction certificate below.
+        rng = np.random.default_rng(0)
+        directions = rng.standard_normal((dimension, 64))
+        projections = cross @ directions
+        for candidate in np.argmin(projections, axis=0).tolist():
+            mark_selected(int(candidate))
+        for candidate in np.argmax(projections, axis=0).tolist():
+            mark_selected(int(candidate))
 
     vars_list = list(range(dimension))
     eliminated = np.zeros(count, dtype=bool)
+    seen_basis_keys: set[tuple[int, ...]] = set()
+
+    def sift_with_basis(tight_positions: list[int], weights: np.ndarray) -> None:
+        rem_idx = np.flatnonzero(~(in_selected | eliminated))
+        if len(rem_idx) < 32 or not tight_positions:
+            return
+        if len(tight_positions) > dimension:
+            tight_positions = sorted(tight_positions, key=lambda p: -float(weights[p]))[:dimension]
+        basis_key = tuple(tight_positions)
+        if basis_key in seen_basis_keys:
+            return
+        seen_basis_keys.add(basis_key)
+        basis_rays = scaled[np.asarray([selected[p] for p in tight_positions], dtype=np.int64)]
+        k = int(basis_rays.shape[0])
+        try:
+            if k == dimension:
+                lu, piv = lu_factor(basis_rays.T, check_finite=False)
+                cand_weights = lu_solve((lu, piv), scaled[rem_idx].T, check_finite=False)
+            else:
+                q_mat, r_mat = np.linalg.qr(basis_rays.T, mode="reduced")
+                if np.min(np.abs(np.diag(r_mat))) <= 1e-11:
+                    return
+                cand_weights = solve_triangular(r_mat, q_mat.T @ scaled[rem_idx].T, check_finite=False)
+        except Exception:
+            return
+        min_w = np.min(cand_weights, axis=0)
+        cand_pos = np.flatnonzero(min_w >= -tolerance)
+        if len(cand_pos) == 0:
+            return
+        w_sub = cand_weights[:, cand_pos]
+        r_sub = scaled[rem_idx[cand_pos]]
+        residual = np.max(np.abs((basis_rays.T @ w_sub).T - r_sub), axis=1)
+        certified = (
+            np.all(np.isfinite(w_sub), axis=0)
+            & np.isfinite(residual)
+            & (min_w[cand_pos] >= -tolerance)
+            & (residual <= tolerance)
+        )
+        if np.any(certified):
+            eliminated[rem_idx[cand_pos[certified]]] = True
+
     with environment.Task(0, 0) as task:
         _configure_task(task, "dual_simplex")
         task.putintparam(mosek.iparam.presolve_use, mosek.presolvemode.off)
@@ -208,8 +269,7 @@ def _clarkson_reduce(environment, scaled, functional, tolerance, diagnostics):
                 diagnostics["optimizer_sec"] += task.getdouinf(mosek.dinfitem.optimizer_time)
                 status = task.getsolsta(mosek.soltype.bas)
                 if termination != mosek.rescode.ok or status != mosek.solsta.optimal:
-                    in_selected[index] = True
-                    selected.append(index)
+                    mark_selected(index)
                     add_selected(index)
                     break
 
@@ -217,8 +277,7 @@ def _clarkson_reduce(environment, scaled, functional, tolerance, diagnostics):
                 if (not np.isfinite(separating).all()
                         or np.max(np.abs(separating)) > 1.0 + tolerance
                         or np.any(scaled[selected] @ separating < -tolerance)):
-                    in_selected[index] = True
-                    selected.append(index)
+                    mark_selected(index)
                     add_selected(index)
                     break
 
@@ -226,21 +285,57 @@ def _clarkson_reduce(environment, scaled, functional, tolerance, diagnostics):
                     j_star = int(np.argmin(cross @ separating))
                     if in_selected[j_star]:
                         j_star = index
-                    in_selected[j_star] = True
-                    selected.append(j_star)
+                    mark_selected(j_star)
                     add_selected(j_star)
                 else:
                     weights = np.asarray(task.gety(mosek.soltype.bas))
                     if (np.isfinite(weights).all() and weights.min() >= -tolerance
                             and np.max(np.abs(scaled[selected].T @ weights - target)) <= tolerance):
                         eliminated[index] = True
+                        if fast_sifting:
+                            skc = task.getskc(mosek.soltype.bas)
+                            tight = [pos for pos, sk in enumerate(skc) if sk != mosek.stakey.bas]
+                            if not tight:
+                                tight = np.flatnonzero(weights > tolerance).tolist()
+                            sift_with_basis(tight, weights)
                         break
-                    in_selected[index] = True
-                    selected.append(index)
+                    mark_selected(index)
                     add_selected(index)
                     break
 
     return sorted(selected)
+
+
+def mosek_cone_superset(rays, *, optimizer="primal_simplex", tolerance=1e-7, diagnostics=None):
+    """Return a certificate-verified generator superset preserving cone(rays).
+
+    Every omitted generator has an explicit nonnegative conic reconstruction
+    certificate from the returned generators within ``tolerance``. Raises
+    ``NonPointedConeError`` when ``cone(rays)`` contains a line.
+    """
+    if optimizer not in ("primal_simplex", "dual_simplex"):
+        raise ValueError("optimizer must be primal_simplex or dual_simplex.")
+    if not np.isfinite(tolerance) or tolerance <= 0:
+        raise ValueError("tolerance must be finite and positive.")
+    started = time.perf_counter()
+    original_count = len(rays)
+    generators, scaled = _prepare_rays(rays)
+    count, dimension = scaled.shape
+    stats = {} if diagnostics is None else diagnostics
+    stats.update(input_rays=original_count, unique_rays=count, dimension=dimension,
+                 optimizer=optimizer, lp_solves=0, retries=0, optimizer_sec=0.0)
+    if count <= 1:
+        stats.update(superset_rays=count, total_sec=time.perf_counter() - started)
+        return generators
+    environment = _environment(os.getpid())
+    functional = _pointed_functional(environment, scaled, optimizer, tolerance, stats)
+    if functional is None:
+        raise NonPointedConeError("Cone is not pointed; use the lineality-space decomposition.")
+    if count > max(2 * dimension, 64) and os.environ.get("CY_MORI_DIRECT_LP") != "1":
+        subset = _clarkson_reduce(environment, scaled, functional, tolerance, stats)
+        generators = generators[subset]
+    stats.update(superset_rays=len(generators), total_sec=time.perf_counter() - started)
+    return generators
 
 
 def mosek_extremal_rays(rays, *, optimizer="primal_simplex", tolerance=1e-7, diagnostics=None):

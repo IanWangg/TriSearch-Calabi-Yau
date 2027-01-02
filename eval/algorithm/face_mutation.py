@@ -128,6 +128,12 @@ class FaceMutationBeFS:
             best_before = context.best_objective
             with context.generation(generation, parent_dna=list(parent_dna), parent_objective=sign * priority,
                                     mutations_drawn=len(children)):
+                if context.remaining_budget >= len(children) and hasattr(context, "prefetch_decode_dnas"):
+                    context.prefetch_decode_dnas(self.encoding, children)
+                    if hasattr(context, "peek_decoded") and hasattr(context, "prefetch_candidates"):
+                        ready = [cand for dna in children if (cand := context.peek_decoded(self.encoding, dna)) is not None]
+                        if len(ready) > 1:
+                            context.prefetch_candidates(ready)
                 for dna in children:
                     known.add(dna)
                     candidate = context.materialize_candidate(self.encoding, dna)

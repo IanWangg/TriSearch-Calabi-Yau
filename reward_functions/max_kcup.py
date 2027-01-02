@@ -12,6 +12,8 @@ from core.cy_bounded_cache import BoundedLRU
 
 def _solve_highs_min_norm_qp(kcup, c: float = 1.0, constraint_error_tol: float = 0.05) -> np.ndarray | None:
     """Solve the exact same L2 minimum-norm QP (min ||t||^2 s.t. H t >= c) via HiGHS."""
+    if not hasattr(kcup, "hyperplanes"):
+        return None
     hp = np.asarray(kcup.hyperplanes(), dtype=np.float64)
     if hp.size == 0:
         return None
@@ -71,7 +73,9 @@ class MaxKcupReward(Reward):
                 f"but CYTools returned dimension {dimension}."
             )
 
-        kcup = cy.mori_cone_cap(in_basis=True).dual()
+        from core.fast_mori_cap import fast_mori_cone_cap_in_basis
+
+        kcup = fast_mori_cone_cap_in_basis(cy).dual()
         tip = kcup.tip_of_stretched_cone(c=1, backend="mosek")
         if tip is None or not np.isfinite(tip).all():
             warnings.warn(

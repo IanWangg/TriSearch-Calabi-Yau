@@ -16,7 +16,9 @@ else:
 
 def _stretched_kcup_tip(cy, state_key: str) -> np.ndarray:
     """Solve for the stretched Kcup cone tip (c=1) using the robust MOSEK/OSQP/CVXOPT chain."""
-    kcup = cy.mori_cone_cap(in_basis=True).dual()
+    from core.fast_mori_cap import fast_mori_cone_cap_in_basis
+
+    kcup = fast_mori_cone_cap_in_basis(cy).dual()
     tip = kcup.tip_of_stretched_cone(c=1, backend="mosek")
     if tip is None or not np.isfinite(tip).all():
         warnings.warn(

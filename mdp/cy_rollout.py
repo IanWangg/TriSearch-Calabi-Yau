@@ -682,6 +682,98 @@ class CYRandomRolloutEngine:
             if close is not None:
                 close()
 
+    def prefetch_objectives(self, states, name) -> None:
+        """Warm ``_objective_cache`` across the transition pool without changing query accounting.
+
+        Failed evaluations are deliberately not cached so the subsequent serial
+        evaluation path raises at the exact same query index with identical
+        ``on_query`` error reporting.
+        """
+        pool = self.transition_pool
+        if pool is None or getattr(pool, "num_workers", 1) <= 1:
+            return
+        if self.two_face_state and name != "max_kcup":
+            return
+        if name in ("min_tri", "max_tri"):
+            return
+        if self._objective_cache.max_bytes <= 0 or self._objective_cache.max_entries == 0:
+            return
+        states = list(states)
+        if len(states) <= 1:
+            return
+        backend = getattr(self.reward_function, "mori_cap_backend", "cytools")
+        cache_name = (name, backend) if name == "min_mori_cap" else name
+        requests = []
+        keys = []
+        seen = set()
+        for state in states:
+            key = (cache_name, evaluation_state_key(state, self.two_face_state))
+            if key in seen or self._objective_cache.get(key) is not None:
+                continue
+            seen.add(key)
+            keys.append(key)
+            requests.append({
+                "operation": "objective_safe",
+                "configuration": state.configuration,
+                "state": state.to_payload(),
+                "reward_name": name,
+                "two_face_state": self.two_face_state,
+                "mori_cap_backend": backend,
+            })
+        if len(requests) <= 1:
+            return
+        for key, (ok, val) in zip(keys, pool.imap(execute_geometry_request, requests, chunksize=1)):
+            if ok and val is not None:
+                self._objective_cache[key] = float(val)
+
+    def decode_dnas_batch(
+        self,
+        encoding,
+        dnas: Sequence[tuple[int, ...]],
+        *,
+        safe: bool = False,
+    ) -> list:
+        """Decode a batch of DNAs in parallel across ``transition_pool`` workers.
+
+        When ``safe=True``, returns ``(ok, canon_simplices_or_None)`` pairs so any
+        decode exception is deferred to the caller's exact serial step.
+        """
+        pool = self.transition_pool
+        n = len(dnas)
+        if n == 0:
+            return []
+        n_workers = getattr(pool, "num_workers", 1) if pool is not None else 1
+        if pool is None or n_workers <= 1 or n < 4:
+            if not safe:
+                return [encoding.decode_simplices(dna) for dna in dnas]
+            inline_out = []
+            for dna in dnas:
+                try:
+                    inline_out.append((True, encoding.decode_simplices(dna)))
+                except Exception:
+                    inline_out.append((False, None))
+            return inline_out
+        n_chunks = min(n, max(n_workers, n_workers * 2))
+        chunk_size = (n + n_chunks - 1) // n_chunks
+        meta = encoding.metadata
+        requests = [
+            {
+                "operation": "decode_dna_batch",
+                "configuration": encoding.configuration,
+                "polytope_index": encoding.configuration.index,
+                "codebook_sha256": meta["codebook_sha256"],
+                "bounds": meta["bounds"],
+                "face_triangulations": meta["face_triangulations"],
+                "dnas": list(dnas[start:start + chunk_size]),
+                "safe": bool(safe),
+            }
+            for start in range(0, n, chunk_size)
+        ]
+        results: list = []
+        for chunk_out in pool.imap(execute_geometry_request, requests, chunksize=1):
+            results.extend(chunk_out)
+        return results
+
     def close(self):
         for state in self.base_states.values():
             if isinstance(state, CyStateRecord):
