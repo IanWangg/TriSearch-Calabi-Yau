@@ -267,6 +267,7 @@ class _PopulationContext:
         self._session, self.initial = session, initial
         self.goal, self.seed = session.goal, session.identity["seed"]
         self._event = None
+        self._prefetched_infeasible: set[tuple[int, ...]] = set()
 
     @property
     def remaining_budget(self):
@@ -302,11 +303,71 @@ class _PopulationContext:
                                           "round_queries": session.queries - before})
             finally:
                 self._event = None
+                self._prefetched_infeasible.clear()
                 session.engine.release_active_states()
 
     def reject(self, dna, reason):
         self._event["candidate_count"] += 1
         self._event["rejected_candidates"].append(dict(dna=list(dna), reason=reason))
+
+    def prefetch_decode_dnas(self, encoding, dnas) -> None:
+        """Decode candidate DNAs across geometry workers when state caching is active."""
+        engine = self._session.engine
+        cache = engine.state_cache
+        pool = getattr(engine, "transition_pool", None)
+        if (
+            cache.mode == "none"
+            or pool is None
+            or getattr(pool, "num_workers", 1) <= 1
+            or not hasattr(encoding, "decode_simplices")
+            or not hasattr(engine, "decode_dnas_batch")
+        ):
+            return
+        initial = self.initial.state
+        init_dna = tuple(encoding.initial_dna[initial.key])
+        sha = encoding.metadata["codebook_sha256"]
+        p_idx = initial.point_config_index
+        pending_dnas: list[tuple[int, ...]] = []
+        pending_keys: list[str] = []
+        seen: set[tuple[int, ...]] = set()
+        for raw_dna in dnas:
+            dna = tuple(int(x) for x in raw_dna)
+            if dna == init_dna or dna in seen or dna in self._prefetched_infeasible:
+                continue
+            key = f"cyopt_dna|{p_idx}|{sha}|{dna}"
+            if cache.hot_states.get(key) is not None:
+                continue
+            seen.add(dna)
+            pending_dnas.append(dna)
+            pending_keys.append(key)
+        if len(pending_dnas) < 4:
+            return
+        decoded_list = engine.decode_dnas_batch(encoding, pending_dnas)
+        for dna, key, canon_simps in zip(pending_dnas, pending_keys, decoded_list):
+            if canon_simps is None:
+                self._prefetched_infeasible.add(dna)
+            else:
+                cache.hot_states[key] = CyStateRecord(
+                    initial.configuration, frozenset(canon_simps), initial.neighbor_mode, True, True
+                )
+
+    def peek_decoded(self, encoding, dna):
+        """Return an already-cached decoded candidate without mutating counters or calling decode."""
+        initial = self.initial.state
+        dna_t = tuple(int(x) for x in dna)
+        if dna_t == tuple(encoding.initial_dna[initial.key]):
+            return initial
+        cache = self._session.engine.state_cache
+        if cache.mode == "none" or dna_t in self._prefetched_infeasible:
+            return None
+        key = f"cyopt_dna|{initial.point_config_index}|{encoding.metadata['codebook_sha256']}|{dna_t}"
+        return cache.hot_states.get(key)
+
+    def prefetch_candidates(self, states) -> None:
+        """Pre-populate engine objective cache in parallel before serial accounting."""
+        prefetch = getattr(self._session.engine, "prefetch_objectives", None)
+        if callable(prefetch):
+            prefetch(states, self._session.objective_name)
 
     def materialize_candidate(self, encoding, dna):
         """Store encoding aliases in the existing bounded hot-state cache.
@@ -321,6 +382,9 @@ class _PopulationContext:
         cache = self._session.engine.state_cache
         if cache.mode == "none":
             return encoding.decode(dna, initial)
+        dna_t = tuple(int(x) for x in dna)
+        if dna_t in self._prefetched_infeasible:
+            return None
         key = f"cyopt_dna|{initial.point_config_index}|{encoding.metadata['codebook_sha256']}|{dna}"
         state = cache.hot_states.get(key)
         if state is None:

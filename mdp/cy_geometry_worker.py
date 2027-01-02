@@ -24,6 +24,7 @@ from mdp.cy_state_record import (
 _CONFIGURATIONS = BoundedCache(max_entries=4096, max_bytes=64 * 1024**2)
 _POLYTOPES = BoundedCache(max_entries=2, max_bytes=256 * 1024**2)
 _OBJECTIVES = BoundedCache(max_entries=8192, max_bytes=16 * 1024**2)
+_DECODE_ENCODINGS: dict[tuple, object] = {}
 
 
 def configure_geometry_worker(cache_budget_bytes: int) -> None:
@@ -36,6 +37,8 @@ def configure_geometry_worker(cache_budget_bytes: int) -> None:
     _POLYTOPES.resize(max_bytes=polytope_bytes)
     _CONFIGURATIONS.resize(max_bytes=configuration_bytes)
     _OBJECTIVES.resize(max_bytes=allowance - polytope_bytes - configuration_bytes)
+    if allowance == 0:
+        _DECODE_ENCODINGS.clear()
 
 
 def clear_geometry_caches() -> None:
@@ -47,6 +50,10 @@ def clear_geometry_caches() -> None:
     _POLYTOPES.clear()
     _OBJECTIVES.clear()
     _CONFIGURATIONS.clear()
+    _DECODE_ENCODINGS.clear()
+    fast_mori = sys.modules.get("core.fast_mori_cap")
+    if fast_mori is not None:
+        fast_mori.clear_fast_mori_caches()
     legacy = sys.modules.get("mdp.cy_triangulation_state")
     state_type = getattr(legacy, "CYTriangulationState", None)
     if state_type is not None:
@@ -316,6 +323,37 @@ def _objective(request, configuration, payload, polytope):
     return value
 
 
+def _decode_dna_batch(request, configuration):
+    from eval.algorithm.cyopt_ga import CyoptEncoding
+
+    codebook_sha = str(request["codebook_sha256"])
+    cached = _DECODE_ENCODINGS.get(configuration.index)
+    if cached is not None and cached[0] == configuration and cached[1] == codebook_sha:
+        enc = cached[2]
+    else:
+        metadata = {
+            "polytope_index": configuration.index,
+            "bounds": request["bounds"],
+            "face_triangulations": request["face_triangulations"],
+            "codebook_sha256": codebook_sha,
+            "starts": (),
+        }
+        enc = CyoptEncoding.from_precomputed(configuration, metadata)
+        if _POLYTOPES.max_bytes > 0:
+            while len(_DECODE_ENCODINGS) >= 2 and configuration.index not in _DECODE_ENCODINGS:
+                _DECODE_ENCODINGS.pop(next(iter(_DECODE_ENCODINGS)))
+            _DECODE_ENCODINGS[configuration.index] = (configuration, codebook_sha, enc)
+    initial_map = request.get("initial_simplices_by_dna") or {}
+    out = []
+    for dna in request["dnas"]:
+        dna_t = tuple(int(x) for x in dna)
+        if dna_t in initial_map:
+            out.append(initial_map[dna_t])
+        else:
+            out.append(enc.decode_simplices(dna_t))
+    return out
+
+
 def execute_geometry_request(request):
     """Execute a compact dict request; return descriptions or objective scalars.
 
@@ -339,7 +377,18 @@ def execute_geometry_request(request):
         return None
     if operation == "build_collection":
         return _build_collection(request)
-    if operation not in ("expand", "objective"):
+    if operation == "decode_dna_batch":
+        configuration = request.get("configuration")
+        if configuration is None:
+            configuration = _CONFIGURATIONS.get(int(request["polytope_index"]))
+        if configuration is None:
+            raise KeyError(f"Point configuration {request.get('polytope_index')} is not registered in this worker.")
+        polytope = _get_polytope(configuration)
+        try:
+            return _decode_dna_batch(request, configuration)
+        finally:
+            _POLYTOPES[configuration.index] = (configuration, polytope)
+    if operation not in ("expand", "objective", "objective_safe"):
         raise ValueError(f"Unknown geometry operation '{operation}'.")
     payload = request["state"]
     if isinstance(payload, CyStateRecord):
@@ -353,8 +402,14 @@ def execute_geometry_request(request):
         raise ValueError("State and point configuration indices differ.")
     polytope = _get_polytope(configuration)
     try:
-        return (_expand(request, configuration, payload, polytope) if operation == "expand"
-                else _objective(request, configuration, payload, polytope))
+        if operation == "expand":
+            return _expand(request, configuration, payload, polytope)
+        if operation == "objective_safe":
+            try:
+                return (True, _objective(request, configuration, payload, polytope))
+            except Exception:
+                return (False, None)
+        return _objective(request, configuration, payload, polytope)
     finally:
         # CYTools lazily populates face/cone caches. Re-estimate at every request,
         # and evict the polytope when those caches exceed the worker allowance.

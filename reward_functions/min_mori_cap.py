@@ -14,17 +14,9 @@ MORI_CAP_BACKENDS = ("cytools", "mosek")
 def mori_cap_target(cy, *, backend="cytools") -> float:
     if backend not in MORI_CAP_BACKENDS:
         raise ValueError(f"Unknown Mori cap backend {backend!r}; expected {MORI_CAP_BACKENDS}.")
-    cap = cy.mori_cone_cap(in_basis=True)
-    if backend == "mosek":
-        from core.mori_extremal_rays import NonPointedConeError, mosek_extremal_rays
+    from core.fast_mori_cap import fast_mori_cap_extremal_count
 
-        try:
-            return float(len(mosek_extremal_rays(cap.rays())))
-        except NonPointedConeError:
-            # Preserve minimal=True semantics for cones with lineality. Solver
-            # failures and unverified certificates are deliberately not caught.
-            pass
-    return float(len(cap.extremal_rays()))
+    return fast_mori_cap_extremal_count(cy, backend=backend)
 
 
 class MinMoriCapReward(Reward):

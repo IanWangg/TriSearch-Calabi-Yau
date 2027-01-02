@@ -11,20 +11,16 @@ import time
 from typing import Any
 
 import numpy as np
-import torch
-from torch_geometric.data import Batch
 
-from core.canonical_two_face_geometry import CanonicalStateBuilder, collate_canonical_states
-from core.two_face_geometry_v2 import StateV2Builder, collate_v2_states
 from eval.algorithm.cyopt_ga import CyoptEncoding, CyoptGAAlgorithm
 from eval.algorithm.face_mutation import FaceMutationBeFS
 from eval.config import derive_seed
 from mdp.cy_state_record import canonical_simplices, two_face_restrictions
-from models.cy_state_surrogate import build_surrogate_from_config
 
 
 def _attach_v1_features(static_inv, graphs: list) -> None:
     """Attach exact StateSurrogateV1 point/face invariant features onto StateV2Data objects."""
+    import torch
     m = static_inv.num_points
     pairings = static_inv.pairings
     faces_per_point = np.zeros(m, dtype=np.float32)
@@ -54,7 +50,12 @@ def _attach_v1_features(static_inv, graphs: list) -> None:
 class SurrogateScorer:
     """Batch GPU/CPU scorer for a single frozen canonical model (or legacy checkpoint sequence)."""
 
-    def __init__(self, checkpoints: str | Path | Sequence[str | Path], device: str | torch.device = "cpu"):
+    def __init__(self, checkpoints: str | Path | Sequence[str | Path], device: str | Any = "cpu"):
+        import torch
+        from core.canonical_two_face_geometry import CanonicalStateBuilder
+        from core.two_face_geometry_v2 import StateV2Builder
+        from models.cy_state_surrogate import build_surrogate_from_config
+
         self.device = torch.device(device)
         self.models = []
         ckpt_list = [checkpoints] if isinstance(checkpoints, (str, Path)) else list(checkpoints)
@@ -87,6 +88,10 @@ class SurrogateScorer:
         return_raw_score: bool = False,
     ):
         """Return (mean_score, std_score, mean_feas_logit_or_None, normalized_emb_or_None[, raw_mean_score])."""
+        import torch
+        from core.canonical_two_face_geometry import collate_canonical_states
+        from core.two_face_geometry_v2 import collate_v2_states
+
         if not graphs:
             empty = np.empty(0, dtype=np.float64)
             return (empty, empty, None, None, empty, empty) if return_raw_score else (empty, empty, None, None)
@@ -671,6 +676,8 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                         generation, parent_dna=list(start_dna), parent_objective=initial.objective,
                         pool_size=len(seed_dnas), score_sec=seed_score_sec,
                     ):
+                        if hasattr(context, "prefetch_decode_dnas"):
+                            context.prefetch_decode_dnas(self.encoding, seed_dnas)
                         for idx, cdna in enumerate(seed_dnas):
                             known.add(cdna)
                             cand = context.materialize_candidate(self.encoding, cdna)
@@ -688,6 +695,8 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                             else:
                                 chosen_rel = rng.choice(len(sf_arr), size=m_seed, replace=False)
                                 chosen_seed = sf_arr[chosen_rel].tolist()
+                            if len(chosen_seed) > 1 and hasattr(context, "prefetch_candidates"):
+                                context.prefetch_candidates([seed_cands[idx] for idx in chosen_seed[:context.remaining_budget]])
                             for rank_i, idx in enumerate(chosen_seed):
                                 cdna = seed_dnas[idx]
                                 cand = seed_cands[idx]
@@ -838,6 +847,10 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                     generation, parent_dna=list(parent_dna), parent_objective=parent_obj,
                     pool_size=len(pool_items), score_sec=score_sec,
                 ):
+                    if hasattr(context, "prefetch_decode_dnas"):
+                        context.prefetch_decode_dnas(
+                            self.encoding, [pool_items[int(idx)]["dna"] for idx in feas_order]
+                        )
                     for idx in feas_order:
                         item = pool_items[int(idx)]
                         cdna = item["dna"]
@@ -928,6 +941,9 @@ class SurrogateFaceBeFS(FaceMutationBeFS):
                         raise ValueError(f"Unknown selection_rule: {self.selection_rule!r}")
 
                     measured = []
+                    n_eval = min(len(chosen_idx), context.remaining_budget)
+                    if n_eval > 1 and hasattr(context, "prefetch_candidates"):
+                        context.prefetch_candidates([candidates_by_idx[i] for i in chosen_idx[:n_eval]])
                     for rank_i, idx in enumerate(chosen_idx):
                         item = pool_items[idx]
                         cdna = item["dna"]

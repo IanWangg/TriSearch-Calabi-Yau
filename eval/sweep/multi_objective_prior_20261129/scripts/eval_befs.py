@@ -3,15 +3,31 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import gc
 import hashlib
 import json
 import math
 import multiprocessing as mp
+import multiprocessing.connection as mp_conn
+import os
 from pathlib import Path
 import sys
+import tempfile
+import threading
 import time
+
+os.environ.setdefault("CYTOOLS_NO_UPDATE_CHECK", "1")
+for _thr_var in (
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+    "BLIS_NUM_THREADS",
+):
+    os.environ.setdefault(_thr_var, "1")
 
 import numpy as np
 
@@ -28,37 +44,412 @@ CURVE_BUDGETS = (0, 50, 100, 250, 500, 1000)
 
 _WORKER_SCORERS: dict[tuple[str, ...], object] = {}
 _WORKER_GPU: int | None = None
+_WORKER_GPU_QUEUE: object | None = None
+_WORKER_SCORE_ENDPOINT: tuple[str, bytes] | None = None
+_WORKER_SCORE_CLIENT: mp_conn.Connection | None = None
+_WORKER_SENT_CONFIGS: set[int] = set()
+_WORKER_TRANSITION_POOL: object | None = None
+_WORKER_TRANSITION_POOL_KEY: tuple[int, float] | None = None
+_FORBIDDEN_PHYSICAL_GPU = 7
 
 
-def _init_gpu_worker(gpu_queue) -> None:
-    global _WORKER_GPU
+def _set_single_thread_worker() -> None:
+    os.environ.setdefault("CYTOOLS_NO_UPDATE_CHECK", "1")
+    for var in (
+        "OMP_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+        "BLIS_NUM_THREADS",
+    ):
+        os.environ[var] = "1"
+    if "torch" in sys.modules:
+        try:
+            sys.modules["torch"].set_num_threads(1)
+        except Exception:
+            pass
+
+
+def _resolve_safe_gpu_indices(requested_gpu_ids: list[int]) -> list[int]:
+    """Validate GPU 7 exclusion and map physical GPU IDs to logical CUDA indices."""
+    req = [int(g) for g in requested_gpu_ids]
+    if _FORBIDDEN_PHYSICAL_GPU in req or any(g < 0 for g in req):
+        raise ValueError(
+            f"Invalid --gpu-ids {req}: physical GPU 7 is hardware-damaged and strictly forbidden."
+        )
+    raw_cvd = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if raw_cvd is None or raw_cvd.strip().lower() == "all":
+        os.environ["CUDA_VISIBLE_DEVICES"] = "0,1,2,3,4,5,6"
+        visible = [0, 1, 2, 3, 4, 5, 6]
+    elif raw_cvd.strip() == "":
+        raise ValueError("CUDA_VISIBLE_DEVICES is empty while GPU evaluation was requested.")
+    else:
+        visible = [int(tok.strip()) for tok in raw_cvd.split(",") if tok.strip()]
+        if _FORBIDDEN_PHYSICAL_GPU in visible:
+            raise ValueError(
+                f"CUDA_VISIBLE_DEVICES={raw_cvd!r} includes hardware-damaged physical GPU 7."
+            )
+    logical_ids = []
+    for gid in req:
+        if gid in visible:
+            logical_ids.append(visible.index(gid))
+        elif 0 <= gid < len(visible):
+            logical_ids.append(gid)
+        else:
+            raise ValueError(
+                f"Requested GPU {gid} is not present in CUDA_VISIBLE_DEVICES={visible}."
+            )
+    return logical_ids
+
+
+def _close_worker_resources() -> None:
+    global _WORKER_GPU, _WORKER_GPU_QUEUE, _WORKER_TRANSITION_POOL, _WORKER_TRANSITION_POOL_KEY, _WORKER_SCORE_CLIENT
+    if _WORKER_SCORE_CLIENT is not None:
+        try:
+            _WORKER_SCORE_CLIENT.close()
+        except Exception:
+            pass
+        _WORKER_SCORE_CLIENT = None
+    _WORKER_SENT_CONFIGS.clear()
+    if _WORKER_TRANSITION_POOL is not None:
+        try:
+            _WORKER_TRANSITION_POOL.shutdown()
+        except Exception:
+            pass
+        _WORKER_TRANSITION_POOL = None
+        _WORKER_TRANSITION_POOL_KEY = None
+    if _WORKER_GPU is not None and _WORKER_GPU_QUEUE is not None:
+        try:
+            _WORKER_GPU_QUEUE.put(_WORKER_GPU)
+        except Exception:
+            pass
+        _WORKER_GPU = None
+        _WORKER_GPU_QUEUE = None
+
+
+def _get_worker_transition_pool(num_workers: int, memory_budget_gb: float):
+    global _WORKER_TRANSITION_POOL, _WORKER_TRANSITION_POOL_KEY
+    from mdp.cy_rollout import create_transition_pool
+
+    key = (max(1, int(num_workers)), float(memory_budget_gb))
+    if _WORKER_TRANSITION_POOL is not None and _WORKER_TRANSITION_POOL_KEY == key:
+        try:
+            _WORKER_TRANSITION_POOL.check_memory()
+            return _WORKER_TRANSITION_POOL
+        except Exception:
+            try:
+                _WORKER_TRANSITION_POOL.shutdown()
+            except Exception:
+                pass
+            _WORKER_TRANSITION_POOL = None
+            _WORKER_TRANSITION_POOL_KEY = None
+    if _WORKER_TRANSITION_POOL is not None:
+        try:
+            _WORKER_TRANSITION_POOL.shutdown()
+        except Exception:
+            pass
+    _WORKER_TRANSITION_POOL = create_transition_pool(
+        num_workers=key[0],
+        memory_budget_gb=key[1],
+    )
+    _WORKER_TRANSITION_POOL_KEY = key
+    return _WORKER_TRANSITION_POOL
+
+
+class _RemoteGpuScorer:
+    """Zero-Torch worker proxy forwarding batch surrogate scoring to the coordinator GPU server."""
+
+    def __init__(self, ckpts: tuple[str, ...], device_str: str) -> None:
+        self.ckpts = tuple(str(p) for p in ckpts)
+        self.device_str = str(device_str)
+
+    def score_single_face_mutations(
+        self,
+        configuration,
+        parent_restrictions,
+        mutations,
+        extra_restrictions=None,
+        *,
+        return_delta_emb: bool = False,
+        emb_mode: str | None = None,
+        return_raw_score: bool = False,
+    ):
+        global _WORKER_SCORE_CLIENT
+        if _WORKER_SCORE_ENDPOINT is None:
+            raise RuntimeError("Remote GPU scorer endpoint is not configured in this worker.")
+        if _WORKER_SCORE_CLIENT is None:
+            addr, authkey = _WORKER_SCORE_ENDPOINT
+            _WORKER_SCORE_CLIENT = mp_conn.Client(addr, family="AF_UNIX", authkey=authkey)
+        cfg_idx = int(configuration.index)
+        cfg_obj = None if cfg_idx in _WORKER_SENT_CONFIGS else configuration
+        _WORKER_SCORE_CLIENT.send((
+            self.ckpts,
+            self.device_str,
+            cfg_idx,
+            cfg_obj,
+            parent_restrictions,
+            mutations,
+            extra_restrictions,
+            bool(return_delta_emb),
+            emb_mode,
+            bool(return_raw_score),
+        ))
+        status, payload = _WORKER_SCORE_CLIENT.recv()
+        if status != "ok":
+            raise RuntimeError(f"Coordinator GPU scorer failed on {self.device_str}: {payload}")
+        _WORKER_SENT_CONFIGS.add(cfg_idx)
+        return payload
+
+
+class _MultiGpuScorerServer:
+    """Centralized multi-GPU surrogate inference server avoiding N-way Torch NFS imports."""
+
+    def __init__(self, logical_gpu_ids: list[int], initial_configs: dict[int, object] | None = None) -> None:
+        self.logical_gpu_ids = list(logical_gpu_ids)
+        self._tmpdir = tempfile.TemporaryDirectory(prefix="cyjump_gpu_")
+        self.address = str(Path(self._tmpdir.name) / "scorer.sock")
+        self.authkey = os.urandom(32)
+        self._listener = mp_conn.Listener(self.address, family="AF_UNIX", authkey=self.authkey)
+        self._closed = threading.Event()
+        self._meta_lock = threading.Lock()
+        self._configurations: dict[int, object] = dict(initial_configs or {})
+        self._scorers: dict[tuple[tuple[str, ...], str], object] = {}
+        self._scorer_locks: dict[tuple[tuple[str, ...], str], threading.Lock] = {}
+        self._accept_thread = threading.Thread(target=self._accept_loop, name="cyjump_gpu_accept", daemon=True)
+        self._accept_thread.start()
+
+    def _get_locked_scorer(self, ckpts: tuple[str, ...], device_str: str):
+        key = (tuple(ckpts), str(device_str))
+        with self._meta_lock:
+            lock = self._scorer_locks.get(key)
+            if lock is None:
+                lock = threading.Lock()
+                self._scorer_locks[key] = lock
+        with lock:
+            scorer = self._scorers.get(key)
+            if scorer is None:
+                from eval.algorithm.surrogate_face_befs import SurrogateEnsembleScorer
+
+                scorer = SurrogateEnsembleScorer(list(ckpts), device=device_str)
+                self._scorers[key] = scorer
+        return scorer, lock
+
+    def preload(self, ckpt_tuples: list[tuple[str, ...]], active_gpu_ids: list[int]) -> None:
+        if not ckpt_tuples or not active_gpu_ids:
+            return
+        import torch
+
+        torch.set_num_threads(1)
+        for ckpts in dict.fromkeys(ckpt_tuples):
+            for gid in dict.fromkeys(active_gpu_ids):
+                self._get_locked_scorer(ckpts, f"cuda:{gid}")
+
+    def _handle_client(self, conn: mp_conn.Connection) -> None:
+        local_configs: dict[int, object] = {}
+        try:
+            while not self._closed.is_set():
+                msg = conn.recv()
+                (
+                    ckpts,
+                    device_str,
+                    cfg_idx,
+                    cfg_obj,
+                    parent_restrictions,
+                    mutations,
+                    extra_restrictions,
+                    return_delta_emb,
+                    emb_mode,
+                    return_raw_score,
+                ) = msg
+                try:
+                    if cfg_obj is not None:
+                        local_configs[int(cfg_idx)] = cfg_obj
+                        with self._meta_lock:
+                            self._configurations.setdefault(int(cfg_idx), cfg_obj)
+                    configuration = local_configs.get(int(cfg_idx))
+                    if configuration is None:
+                        with self._meta_lock:
+                            configuration = self._configurations[int(cfg_idx)]
+                        local_configs[int(cfg_idx)] = configuration
+                    scorer, lock = self._get_locked_scorer(ckpts, device_str)
+                    with lock:
+                        out = scorer.score_single_face_mutations(
+                            configuration,
+                            parent_restrictions,
+                            mutations,
+                            extra_restrictions=extra_restrictions,
+                            return_delta_emb=return_delta_emb,
+                            emb_mode=emb_mode,
+                            return_raw_score=return_raw_score,
+                        )
+                    conn.send(("ok", out))
+                except BaseException as exc:
+                    conn.send(("err", f"{type(exc).__name__}: {exc}"))
+        except (EOFError, OSError, BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def _accept_loop(self) -> None:
+        while not self._closed.is_set():
+            try:
+                conn = self._listener.accept()
+            except (OSError, EOFError):
+                break
+            t = threading.Thread(target=self._handle_client, args=(conn,), daemon=True)
+            t.start()
+
+    def close(self) -> None:
+        self._closed.set()
+        try:
+            self._listener.close()
+        except Exception:
+            pass
+        try:
+            self._tmpdir.cleanup()
+        except Exception:
+            pass
+
+
+def _init_gpu_worker(
+    gpu_queue,
+    score_endpoint: tuple[str, bytes] | None = None,
+    transition_workers: int = 1,
+    pool_mem_gb: float = 16.0,
+) -> None:
+    global _WORKER_GPU, _WORKER_GPU_QUEUE, _WORKER_SCORE_ENDPOINT
+    _set_single_thread_worker()
+    atexit.register(_close_worker_resources)
+    _WORKER_GPU_QUEUE = gpu_queue
     _WORKER_GPU = int(gpu_queue.get())
-    gpu_queue.put(_WORKER_GPU)
+    _WORKER_SCORE_ENDPOINT = score_endpoint
     from core.cytools_config import configure_cytools
+
     configure_cytools(worker=True)
+    if transition_workers >= 1:
+        _get_worker_transition_pool(transition_workers, pool_mem_gb)
 
 
-def _init_cpu_worker() -> None:
+def _init_cpu_worker(transition_workers: int = 0, pool_mem_gb: float = 16.0) -> None:
+    _set_single_thread_worker()
+    atexit.register(_close_worker_resources)
     from core.cytools_config import configure_cytools
+
     configure_cytools(worker=True)
+    if transition_workers >= 1:
+        _get_worker_transition_pool(transition_workers, pool_mem_gb)
+
+
+def _warmup_rollout_worker(_idx: int) -> int:
+    from mdp.cy_geometry_worker import execute_geometry_request
+
+    if _WORKER_TRANSITION_POOL is not None:
+        n_w = max(1, int(getattr(_WORKER_TRANSITION_POOL, "num_workers", 1)))
+        list(
+            _WORKER_TRANSITION_POOL.imap(
+                execute_geometry_request,
+                [{"operation": "cache_stats"} for _ in range(n_w)],
+            )
+        )
+    return int(_idx)
+
+
+def _build_collection_row_worker(row: dict) -> dict:
+    from mdp.cy_geometry_worker import execute_geometry_request
+
+    return execute_geometry_request({
+        "operation": "build_collection",
+        "row": row,
+        "include_points_interior_to_facets": False,
+        "neighbor_mode": "two_neighbors",
+        "two_face_state": False,
+        "include_two_face_metadata": True,
+    })
+
+
+def _precompute_all_codebooks(
+    pending_polys: list[dict],
+    *,
+    num_starts: int,
+    seed: int,
+    max_workers: int,
+    mp_context,
+    compute_encodings: bool = True,
+) -> tuple[dict[int, dict], dict[int, dict]]:
+    """Precompute initial collections and exact CyoptEncoding codebooks in one shared worker pool."""
+    from eval.algorithm.cyopt_ga import precompute_codebooks_parallel
+
+    trimmed_rows = [{**r, "frst_list": r["frst_list"][:num_starts]} for r in pending_polys]
+    with ProcessPoolExecutor(
+        max_workers=max(1, int(max_workers)),
+        mp_context=mp_context,
+        initializer=_init_cpu_worker,
+    ) as pre_pool:
+        built_results = list(pre_pool.map(_build_collection_row_worker, trimmed_rows))
+        prebuilt_cols: dict[int, dict] = {}
+        by_p: dict[int, list] = {}
+        for result in built_results:
+            configuration = result["configuration"]
+            p_idx = int(configuration.index)
+            state_map = {}
+            for st in result["base_states"]:
+                st.configuration = configuration
+                state_map.setdefault(st.key, st)
+            starts = [state_map[k] for k in result["initial_keys"]][:num_starts]
+            by_p[p_idx] = starts
+            prebuilt_cols[p_idx] = {
+                "configuration": configuration,
+                "base_states": tuple(state_map.values()),
+                "initial_keys": tuple(result["initial_keys"]),
+            }
+
+        if not compute_encodings:
+            return {}, prebuilt_cols
+
+        poly_inputs = []
+        for r in pending_polys:
+            p_idx = int(r["polytope_index"])
+            starts = by_p.get(p_idx, [])
+            if starts:
+                poly_inputs.append((starts, derive_seed(seed, "cyopt_encoding", p_idx)))
+
+        codebooks = precompute_codebooks_parallel(
+            poly_inputs,
+            executor=pre_pool,
+            max_points=12,
+            samples=1000,
+        )
+        return codebooks, prebuilt_cols
 
 
 def _get_scorer(ckpts: tuple[str, ...], device_str: str):
+    if _WORKER_SCORE_ENDPOINT is not None and device_str.startswith("cuda:"):
+        key = ("remote", *ckpts, device_str)
+        scorer = _WORKER_SCORERS.get(key)
+        if scorer is None:
+            scorer = _RemoteGpuScorer(ckpts, device_str)
+            _WORKER_SCORERS[key] = scorer
+        return scorer
     key = (*ckpts, device_str)
     scorer = _WORKER_SCORERS.get(key)
     if scorer is None:
         from eval.algorithm.surrogate_face_befs import SurrogateEnsembleScorer
+
         scorer = SurrogateEnsembleScorer(list(ckpts), device=device_str)
         _WORKER_SCORERS[key] = scorer
     return scorer
 
 
 def _compute_symdiff(dna_a: tuple[int, ...] | list[int], dna_b: tuple[int, ...] | list[int],
-                     codebook_canon: list[tuple]) -> int:
+                     expected_sets: tuple) -> int:
     sd = 0
     for pos, (a, b) in enumerate(zip(dna_a, dna_b)):
         if a != b:
-            sd += len(set(codebook_canon[pos][a]) ^ set(codebook_canon[pos][b]))
+            sd += len(expected_sets[pos][a] ^ expected_sets[pos][b])
     return sd
 
 
@@ -90,45 +481,101 @@ def build_default_specs(ckpt_dir: Path) -> list[dict]:
     ]
 
 
+def _materialize_prebuilt_collection(prebuilt: dict, pool):
+    from mdp.cy_graph import CYRolloutCollection
+    from mdp.cy_state_record import CyStateRecord
+
+    configuration = prebuilt["configuration"]
+    base_states = {}
+    for st in prebuilt["base_states"]:
+        fresh = CyStateRecord(
+            configuration,
+            st.simplices,
+            st.neighbor_mode,
+            st.is_frst,
+            st.is_target,
+        )
+        base_states[fresh.key] = fresh
+    initial_states = [base_states[k] for k in prebuilt["initial_keys"] if k in base_states]
+    return CYRolloutCollection(
+        base_states=base_states,
+        initial_states=initial_states,
+        polytope_by_index={configuration.index: configuration},
+        vertices_by_polytope={configuration.index: configuration.input_vertices},
+        polytope_indices=[configuration.index],
+        transition_pool=pool,
+        owns_transition_pool=False,
+    )
+
+
 def _run_poly_algo(payload: tuple) -> list[dict]:
-    objective_name, row, num_starts, budget, seed, spec, target_start = payload
+    prebuilt_col = None
+    if len(payload) == 7:
+        objective_name, row, num_starts, budget, seed, spec, target_start = payload
+        transition_workers = 1
+        precomputed_meta = None
+        pool_mem_gb = 16.0
+        min_ram_free_gb = 36.0
+        hard_abort_ram_gb = 24.0
+    elif len(payload) == 12:
+        (
+            objective_name, row, num_starts, budget, seed, spec, target_start,
+            transition_workers, precomputed_meta, pool_mem_gb, min_ram_free_gb, hard_abort_ram_gb,
+        ) = payload
+    else:
+        (
+            objective_name, row, num_starts, budget, seed, spec, target_start,
+            transition_workers, precomputed_meta, prebuilt_col,
+            pool_mem_gb, min_ram_free_gb, hard_abort_ram_gb,
+        ) = payload
+    _set_single_thread_worker()
     from core.cytools_config import configure_cytools
     configure_cytools(worker=True)
     from eval.algorithm import get_algorithm
     from eval.algorithm.cyopt_ga import CyoptEncoding
     from eval.algorithm.surrogate_face_befs import CyoptGACachedAlgorithm, SurrogateFaceBeFS
     from eval.rollout import run_rollout
-    from mdp.cy_rollout import CYRandomRolloutEngine, build_cy_rollout_collection, create_transition_pool
+    from mdp.cy_rollout import CYRandomRolloutEngine, build_cy_rollout_collection
 
     algo_name = spec["name"]
     kind = spec["kind"]
     p_idx = int(row["polytope_index"])
-    wait_for_ram_cushion(36.0, hard_abort_gb=32.0, label=f"eval {objective_name} {algo_name} p={p_idx}")
+    wait_for_ram_cushion(
+        min_ram_free_gb, hard_abort_gb=hard_abort_ram_gb, label=f"eval {objective_name} {algo_name} p={p_idx}"
+    )
     row_trim = {**row, "frst_list": row["frst_list"][:num_starts]}
 
     reward, objective_fn, obj_spec = make_reward_and_objective(objective_name)
     goal = obj_spec["goal"]
     to_u = obj_spec["raw_to_utility"]
 
-    with create_transition_pool(num_workers=1) as pool:
+    pool = _get_worker_transition_pool(
+        num_workers=max(1, int(transition_workers)),
+        memory_budget_gb=float(pool_mem_gb),
+    )
+    if prebuilt_col is not None:
+        col = _materialize_prebuilt_collection(prebuilt_col, pool)
+    else:
         col = build_cy_rollout_collection(
             [row_trim], include_points_interior_to_facets=False, neighbor_mode="two_neighbors",
             transition_pool=pool, include_two_face_metadata=True,
         )
-        starts = [st for st in col.initial_states if st.point_config_index == p_idx][:num_starts]
-        engine = CYRandomRolloutEngine(
-            collection=col, include_points_interior_to_facets=False, neighbor_mode="two_neighbors",
-            reward_function=reward, state_cache_mode="lru", max_hot_states=2000, transition_pool=pool,
-        )
+    starts = [st for st in col.initial_states if st.point_config_index == p_idx][:num_starts]
+    engine = CYRandomRolloutEngine(
+        collection=col, include_points_interior_to_facets=False, neighbor_mode="two_neighbors",
+        reward_function=reward, state_cache_mode="lru", max_hot_states=2000, transition_pool=pool,
+    )
+    try:
 
-        encoding = CyoptEncoding(
-            starts, seed=derive_seed(seed, "cyopt_encoding", p_idx), max_points=12, samples=1000,
-        )
-        cb = encoding.metadata["face_triangulations"]
-        codebook_canon = [
-            tuple(tuple(tuple(tuple(int(v) for v in t) for t in entry) for entry in entries))
-            for entries in cb if len(entries) > 1
-        ]
+        if precomputed_meta is not None:
+            encoding = CyoptEncoding.from_precomputed(
+                starts[0].configuration, precomputed_meta, starts=starts
+            )
+        else:
+            encoding = CyoptEncoding(
+                starts, seed=derive_seed(seed, "cyopt_encoding", p_idx), max_points=12, samples=1000,
+            )
+        expected_sets = encoding._rt_expected_sets
 
         scorer = None
         if kind == "surrogate":
@@ -231,7 +678,7 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
                 if g_i is not None and "parent_dna" in ev:
                     pdna = ev["parent_dna"]
                     for dna in eval_dnas_by_gen.get(int(g_i), ()):
-                        symdiffs_eval.append(_compute_symdiff(pdna, dna, codebook_canon))
+                        symdiffs_eval.append(_compute_symdiff(pdna, dna, expected_sets))
 
             t0 = time.perf_counter()
             res = run_rollout(
@@ -306,8 +753,10 @@ def _run_poly_algo(payload: tuple) -> list[dict]:
                 results[-1]["expansions"] = res.expansion_count
             if kind == "exact_score":
                 results[-1]["exact_expansions"] = exact_expansions
-        gc.collect()
         return results
+    finally:
+        engine.close()
+        gc.collect()
 
 
 def summarize_benchmark(objective_name: str, rows: list[dict], specs: list[dict], budget: int, baseline_names: list[str]) -> dict:
@@ -429,17 +878,41 @@ def main() -> None:
     parser.add_argument("--budget", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--cpu-workers", type=int, default=20)
-    parser.add_argument("--gpu-ids", type=int, nargs="+", default=[0, 1, 2])
-    parser.add_argument("--gpu-workers-per-gpu", type=int, default=3)
-    parser.add_argument("--max-tasks-per-child", type=int, default=2)
+    parser.add_argument("--gpu-ids", type=int, nargs="+", default=[0, 1, 2, 3, 4, 5, 6])
+    parser.add_argument("--gpu-workers-per-gpu", type=int, default=2)
+    parser.add_argument("--transition-workers", type=int, default=4,
+                        help="Intra-rollout geometry worker processes per rollout task.")
+    parser.add_argument("--max-total-cpu-cores", type=int, default=68,
+                        help="Hard cap on total active geometry worker processes (<80%% of 88 cores).")
+    parser.add_argument("--transition-pool-mem-gb", type=float, default=16.0,
+                        help="Per-rollout ManagedProcessPool memory budget in GiB.")
+    parser.add_argument("--min-ram-free-gb", type=float, default=36.0)
+    parser.add_argument("--hard-abort-ram-gb", type=float, default=24.0)
+    parser.add_argument("--no-precompute-encodings", action="store_true",
+                        help="Disable parallel once-per-polytope CyoptEncoding precomputation.")
+    parser.add_argument("--max-tasks-per-child", type=int, default=0,
+                        help="Optional rollout-worker recycle interval (0 keeps supervised pools persistent).")
     parser.add_argument("--per-start-tasks", action="store_true")
     parser.add_argument("--surrogate-cpu", action="store_true")
     parser.add_argument("--baselines", nargs="+", default=["face_mutation_befs", "cyopt_ga_cached", "r2_top_m", "surrogate_befs_r2_ens3"])
     args = parser.parse_args()
 
+    if args.transition_workers < 1:
+        raise ValueError("--transition-workers must be >= 1.")
+    if args.max_total_cpu_cores < args.transition_workers:
+        raise ValueError("--max-total-cpu-cores must be >= --transition-workers.")
+
+    logical_gpu_ids: list[int] = []
+    if not args.surrogate_cpu:
+        logical_gpu_ids = _resolve_safe_gpu_indices(args.gpu_ids)
+
     from core.cytools_config import configure_cytools
     configure_cytools(worker=True)
-    wait_for_ram_cushion(36.0, hard_abort_gb=32.0, label=f"eval_befs {args.objective} start")
+    wait_for_ram_cushion(
+        args.min_ram_free_gb,
+        hard_abort_gb=args.hard_abort_ram_gb,
+        label=f"eval_befs {args.objective} start",
+    )
 
     from mdp.cy_rollout import load_cy_sample_rows
     rows = load_cy_sample_rows(args.samples_file, max_rows=args.max_polytopes)
@@ -471,7 +944,8 @@ def main() -> None:
             if cnt >= needed_by_p.get(k[1], args.num_starts):
                 done_keys.add(k)
 
-    cpu_payloads, gpu_payloads = [], []
+    pending_task_specs: list[tuple[dict, dict, int | None]] = []
+    poly_use_counts: dict[int, int] = {}
     for sp in specs:
         for r in rows:
             p_idx = int(r["polytope_index"])
@@ -480,53 +954,129 @@ def main() -> None:
                 for s_i in range(n_s):
                     if (sp["name"], p_idx, s_i) in done_start_keys:
                         continue
-                    item = (args.objective, r, args.num_starts, args.budget, args.seed, sp, s_i)
-                    if sp["kind"] == "surrogate" and not args.surrogate_cpu:
-                        gpu_payloads.append(item)
-                    else:
-                        cpu_payloads.append(item)
+                    pending_task_specs.append((sp, r, s_i))
+                    poly_use_counts[p_idx] = poly_use_counts.get(p_idx, 0) + 1
             else:
                 if (sp["name"], p_idx) in done_keys:
                     continue
-                item = (args.objective, r, args.num_starts, args.budget, args.seed, sp, None)
-                if sp["kind"] == "surrogate" and not args.surrogate_cpu:
-                    gpu_payloads.append(item)
-                else:
-                    cpu_payloads.append(item)
+                pending_task_specs.append((sp, r, None))
+                poly_use_counts[p_idx] = poly_use_counts.get(p_idx, 0) + 1
+
+    ctx = mp.get_context("spawn")
+    precomputed_by_poly: dict[int, dict] = {}
+    prebuilt_col_by_poly: dict[int, dict] = {}
+    pending_polys = [r for r in rows if poly_use_counts.get(int(r["polytope_index"]), 0) >= 1]
+    if pending_polys and not args.no_precompute_encodings:
+        pre_workers = max(1, min(args.max_total_cpu_cores, max(8, len(pending_polys) * 16)))
+        t_pre = time.perf_counter()
+        print(
+            f"[EVAL {args.objective}] Precomputing CyoptEncoding across 2-faces for {len(pending_polys)} polytopes "
+            f"(workers={pre_workers})...",
+            flush=True,
+        )
+        precomputed_by_poly, prebuilt_col_by_poly = _precompute_all_codebooks(
+            pending_polys,
+            num_starts=args.num_starts,
+            seed=args.seed,
+            max_workers=pre_workers,
+            mp_context=ctx,
+            compute_encodings=True,
+        )
+        print(
+            f"[EVAL {args.objective}] Precomputed {len(precomputed_by_poly)} codebooks in "
+            f"{time.perf_counter() - t_pre:.1f}s.",
+            flush=True,
+        )
+
+    cpu_payloads, gpu_payloads = [], []
+    for sp, r, target_s in pending_task_specs:
+        p_idx = int(r["polytope_index"])
+        item = (
+            args.objective, r, args.num_starts, args.budget, args.seed, sp, target_s,
+            args.transition_workers, precomputed_by_poly.get(p_idx), prebuilt_col_by_poly.get(p_idx),
+            args.transition_pool_mem_gb, args.min_ram_free_gb, args.hard_abort_ram_gb,
+        )
+        if sp["kind"] == "surrogate" and not args.surrogate_cpu:
+            gpu_payloads.append(item)
+        else:
+            cpu_payloads.append(item)
+
+    max_rollout_slots = max(1, args.max_total_cpu_cores // args.transition_workers)
+    n_gpu_w = 0
+    n_cpu_w = 0
+    if gpu_payloads:
+        raw_gpu_slots = len(logical_gpu_ids) * args.gpu_workers_per_gpu
+        n_gpu_w = min(raw_gpu_slots, len(gpu_payloads), max_rollout_slots)
+    if cpu_payloads:
+        rem_slots = max(1, max_rollout_slots - n_gpu_w) if gpu_payloads else max_rollout_slots
+        if gpu_payloads and n_gpu_w + rem_slots > max_rollout_slots:
+            n_gpu_w = max(1, max_rollout_slots - 1)
+            rem_slots = max(1, max_rollout_slots - n_gpu_w)
+        n_cpu_w = min(args.cpu_workers, len(cpu_payloads), rem_slots)
 
     print(
         f"[EVAL {args.objective}] total_polys={len(rows)} algos={len(specs)} "
-        f"pending_cpu={len(cpu_payloads)} pending_gpu={len(gpu_payloads)}",
+        f"pending_cpu={len(cpu_payloads)} pending_gpu={len(gpu_payloads)} "
+        f"cpu_rollout_workers={n_cpu_w} gpu_rollout_workers={n_gpu_w} "
+        f"transition_workers={args.transition_workers} "
+        f"peak_geometry_cores={(n_cpu_w + n_gpu_w) * args.transition_workers}/{args.max_total_cpu_cores}",
         flush=True,
     )
 
     new_rows: list[dict] = []
-    ctx = mp.get_context("spawn")
     t0 = time.perf_counter()
 
     with per_rollout_path.open("a", encoding="utf-8") as handle:
         futures = []
         cpu_pool = gpu_pool = None
+        scorer_server: _MultiGpuScorerServer | None = None
         mtpc = args.max_tasks_per_child if args.max_tasks_per_child > 0 else None
         try:
             if cpu_payloads:
                 cpu_pool = ProcessPoolExecutor(
-                    max_workers=min(args.cpu_workers, len(cpu_payloads)),
-                    mp_context=ctx, initializer=_init_cpu_worker, max_tasks_per_child=mtpc,
+                    max_workers=n_cpu_w,
+                    mp_context=ctx,
+                    initializer=_init_cpu_worker,
+                    initargs=(args.transition_workers, args.transition_pool_mem_gb),
+                    max_tasks_per_child=mtpc,
                 )
-                for p in cpu_payloads:
-                    futures.append(cpu_pool.submit(_run_poly_algo, p))
             if gpu_payloads:
-                mgr = ctx.Manager()
-                gpu_q = mgr.Queue()
-                slots = [gid for _ in range(args.gpu_workers_per_gpu) for gid in args.gpu_ids]
-                n_gpu_w = min(len(slots), len(gpu_payloads))
-                for gid in slots[:n_gpu_w]:
+                init_cfgs = {
+                    p_idx: col_d["configuration"]
+                    for p_idx, col_d in prebuilt_col_by_poly.items()
+                }
+                scorer_server = _MultiGpuScorerServer(logical_gpu_ids, initial_configs=init_cfgs)
+                gpu_q = ctx.Queue()
+                slots = [gid for _ in range(args.gpu_workers_per_gpu) for gid in logical_gpu_ids]
+                active_gids = slots[:n_gpu_w]
+                for gid in active_gids:
                     gpu_q.put(gid)
                 gpu_pool = ProcessPoolExecutor(
-                    max_workers=n_gpu_w, mp_context=ctx,
-                    initializer=_init_gpu_worker, initargs=(gpu_q,), max_tasks_per_child=mtpc,
+                    max_workers=n_gpu_w,
+                    mp_context=ctx,
+                    initializer=_init_gpu_worker,
+                    initargs=(
+                        gpu_q,
+                        (scorer_server.address, scorer_server.authkey),
+                        args.transition_workers,
+                        args.transition_pool_mem_gb,
+                    ),
+                    max_tasks_per_child=mtpc,
                 )
+                # Overlap coordinator Torch + GPU checkpoint loading with pure-CPU worker pool startup.
+                warmup_futs = [gpu_pool.submit(_warmup_rollout_worker, i) for i in range(n_gpu_w)]
+                ckpt_tuples = [
+                    ((sp["checkpoint"],) if "checkpoint" in sp else tuple(sp["checkpoints"]))
+                    for sp in specs
+                    if sp["kind"] == "surrogate"
+                ]
+                scorer_server.preload(ckpt_tuples, active_gids)
+                for wf in warmup_futs:
+                    wf.result()
+            if cpu_pool is not None:
+                for p in cpu_payloads:
+                    futures.append(cpu_pool.submit(_run_poly_algo, p))
+            if gpu_pool is not None:
                 for p in gpu_payloads:
                     futures.append(gpu_pool.submit(_run_poly_algo, p))
 
@@ -553,6 +1103,8 @@ def main() -> None:
                 cpu_pool.shutdown(wait=True, cancel_futures=True)
             if gpu_pool is not None:
                 gpu_pool.shutdown(wait=True, cancel_futures=True)
+            if scorer_server is not None:
+                scorer_server.close()
 
     all_rows = existing_rows + new_rows
     summary = summarize_benchmark(args.objective, all_rows, specs, args.budget, args.baselines)
