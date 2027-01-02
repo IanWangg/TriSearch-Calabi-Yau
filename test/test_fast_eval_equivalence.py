@@ -36,7 +36,7 @@ def test_gpu7_safety_guard_rejects_damaged_gpu(monkeypatch):
     scripts_dir = str(REPO_ROOT / "eval" / "sweep" / "multi_objective_prior_20261129" / "scripts")
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
-    from eval_befs import _resolve_safe_gpu_indices
+    from eval_befs import _configure_device_environment, _resolve_safe_gpu_indices
 
     with pytest.raises(ValueError, match="GPU 7"):
         _resolve_safe_gpu_indices([0, 7])
@@ -45,8 +45,29 @@ def test_gpu7_safety_guard_rejects_damaged_gpu(monkeypatch):
     with pytest.raises(ValueError, match="GPU 7"):
         _resolve_safe_gpu_indices([0, 1])
 
+    # --surrogate-cpu must mask CUDA_VISIBLE_DEVICES="" even if parent env contained GPU 7,
+    # while still rejecting an explicit --gpu-ids containing 7.
+    with pytest.raises(ValueError, match="GPU 7"):
+        _configure_device_environment([0, 7], surrogate_cpu=True)
+    assert _configure_device_environment(None, surrogate_cpu=True) == []
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == ""
+
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "2,4,6")
     assert _resolve_safe_gpu_indices([2, 6]) == [0, 2]
+    assert _resolve_safe_gpu_indices(None) == [0, 1, 2]
+
+    # Physical GPU 0 is not in CUDA_VISIBLE_DEVICES="2,4,6"; must raise rather than alias to logical 0.
+    with pytest.raises(ValueError, match="not present"):
+        _resolve_safe_gpu_indices([0, 2])
+
+    # Duplicate physical IDs must be rejected rather than silently double-subscribing one device.
+    with pytest.raises(ValueError, match="Duplicate"):
+        _resolve_safe_gpu_indices([2, 2])
+
+    # Negative entries in CUDA_VISIBLE_DEVICES must be rejected.
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
+    with pytest.raises(ValueError, match="negative"):
+        _resolve_safe_gpu_indices([0])
 
 
 def test_fast_mori_cone_cap_and_extremal_count_exact_across_mutations(monkeypatch):
@@ -493,3 +514,142 @@ def test_surrogate_module_lazy_torch_import_and_remote_scorer_proxy(monkeypatch)
     finally:
         eval_befs._close_worker_resources()
         server.close()
+
+
+def test_gpu_worker_flock_slot_recycling_under_max_tasks_per_child_one(tmp_path):
+    """OS flock GPU slots must recycle across os._exit worker exits without deadlocking max_tasks_per_child=1."""
+    from concurrent.futures import ProcessPoolExecutor
+    import multiprocessing as mp
+    import sys
+
+    scripts_dir = str(REPO_ROOT / "eval" / "sweep" / "multi_objective_prior_20261129" / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import eval_befs
+
+    locks = []
+    for idx, gid in enumerate((0, 1)):
+        p = tmp_path / f"slot_{idx}_gpu_{gid}.lock"
+        p.touch()
+        locks.append((str(p), gid))
+
+    ctx = mp.get_context("spawn")
+    with ProcessPoolExecutor(
+        max_workers=2,
+        mp_context=ctx,
+        initializer=eval_befs._init_gpu_worker,
+        initargs=(tuple(locks), None, 0, 2.0),
+        max_tasks_per_child=1,
+    ) as pool:
+        futs = [pool.submit(eval_befs._warmup_rollout_worker, i) for i in range(6)]
+        results = [f.result(timeout=60) for f in futs]
+    assert results == [0, 1, 2, 3, 4, 5]
+
+
+def test_decode_batch_safe_preserves_exact_failure_query_index_and_rejections():
+    """Decode exceptions in prefetch_decode_dnas must defer to the exact serial candidate index."""
+    from eval.algorithm.face_mutation import FaceMutationBeFS
+    from mdp.cy_state_record import CYPointConfiguration, CyStateRecord
+
+    pts = ((0, 0), (1, 0), (0, 1))
+    cfg = CYPointConfiguration(902, pts, pts, (0, 1, 2), False, two_face_labels=((0, 1, 2),))
+    init_state = CyStateRecord(cfg, frozenset({(0, 1, 2)}), "two_neighbors", True, True)
+
+    # Candidate DNA (3,) will fail decode_simplices with ValueError; (1,) is infeasible (None); others succeed.
+    class _FakeEncoding:
+        def __init__(self):
+            self.configuration = cfg
+            self.bounds = ((0, 5),)
+            self.initial_dna = {init_state.key: (0,)}
+            self.metadata = {
+                "polytope_index": 902,
+                "codebook_sha256": "deadbeef",
+                "bounds": self.bounds,
+                "face_triangulations": [[((0, 1, 2),)] * 6],
+            }
+
+        def decode_simplices(self, dna):
+            v = int(dna[0])
+            if v == 1:
+                return None
+            if v == 3:
+                raise ValueError("synthetic decode regularity failure on dna=(3,)")
+            return ((0, 1, v + 2),)
+
+        def decode(self, dna, initial):
+            dna_t = tuple(int(x) for x in dna)
+            if dna_t == (0,):
+                return initial
+            simps = self.decode_simplices(dna_t)
+            if simps is None:
+                return None
+            return CyStateRecord(cfg, frozenset(simps), initial.neighbor_mode, True, True)
+
+    class _FakeDecodePool:
+        def __init__(self, num_workers: int, enc: _FakeEncoding):
+            self.num_workers = num_workers
+            self._enc = enc
+
+        def imap(self, _fn, requests, chunksize=1):
+            for req in requests:
+                op = req["operation"]
+                if op == "decode_dna_batch":
+                    safe = bool(req.get("safe", False))
+                    out = []
+                    for d in req["dnas"]:
+                        dt = tuple(int(x) for x in d)
+                        if safe:
+                            try:
+                                out.append((True, self._enc.decode_simplices(dt)))
+                            except Exception:
+                                out.append((False, None))
+                        else:
+                            out.append(self._enc.decode_simplices(dt))
+                    yield out
+                elif op == "objective_safe":
+                    yield (True, 5.0)
+                elif op == "objective":
+                    yield 5.0
+                else:
+                    raise AssertionError(f"Unexpected op {op}")
+
+    def _run_case(num_workers: int):
+        enc = _FakeEncoding()
+        pool = _FakeDecodePool(num_workers, enc)
+        engine = CYRandomRolloutEngine(
+            base_states={init_state.key: init_state},
+            initial_states=[init_state],
+            polytope_by_index={902: cfg},
+            include_points_interior_to_facets=False,
+            neighbor_mode="two_neighbors",
+            transition_pool=pool,
+            cache_budget_bytes=4 * 1024 * 1024,
+        )
+        algo = FaceMutationBeFS(mutations_per_parent=5, encoding=enc)
+        q_events = []
+        exp_events = []
+        try:
+            with pytest.raises(RuntimeError, match="synthetic decode regularity failure") as exc_info:
+                run_rollout(
+                    init_state,
+                    algo,
+                    engine,
+                    objective_function=lambda s: engine.objective_value(s, "max_kcup"),
+                    objective_goal="max",
+                    objective_budget=20,
+                    seed=42,
+                    objective_name="max_kcup",
+                    on_query=q_events.append,
+                    on_expansion=exp_events.append,
+                )
+            return str(exc_info.value), q_events, exp_events
+        finally:
+            engine.close()
+
+    err_ser, q_ser, exp_ser = _run_case(num_workers=1)
+    err_par, q_par, exp_par = _run_case(num_workers=3)
+    assert err_par == err_ser
+    assert q_par == q_ser
+    assert exp_par == exp_ser
+    # Also verify list[int] DNA hits cache identically to tuple[int, ...]
+    assert len(exp_par) == 1 and exp_par[0]["status"] == "failed"

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import atexit
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
+import fcntl
 import gc
 import hashlib
 import json
@@ -44,7 +46,7 @@ CURVE_BUDGETS = (0, 50, 100, 250, 500, 1000)
 
 _WORKER_SCORERS: dict[tuple[str, ...], object] = {}
 _WORKER_GPU: int | None = None
-_WORKER_GPU_QUEUE: object | None = None
+_WORKER_SLOT_FILE: object | None = None
 _WORKER_SCORE_ENDPOINT: tuple[str, bytes] | None = None
 _WORKER_SCORE_CLIENT: mp_conn.Connection | None = None
 _WORKER_SENT_CONFIGS: set[int] = set()
@@ -71,13 +73,21 @@ def _set_single_thread_worker() -> None:
             pass
 
 
-def _resolve_safe_gpu_indices(requested_gpu_ids: list[int]) -> list[int]:
-    """Validate GPU 7 exclusion and map physical GPU IDs to logical CUDA indices."""
-    req = [int(g) for g in requested_gpu_ids]
-    if _FORBIDDEN_PHYSICAL_GPU in req or any(g < 0 for g in req):
-        raise ValueError(
-            f"Invalid --gpu-ids {req}: physical GPU 7 is hardware-damaged and strictly forbidden."
-        )
+def _resolve_safe_gpu_indices(requested_gpu_ids: list[int] | None) -> list[int]:
+    """Validate GPU 7 exclusion and map physical GPU IDs 1-to-1 to logical CUDA indices."""
+    if requested_gpu_ids is not None:
+        req = [int(g) for g in requested_gpu_ids]
+        if not req:
+            raise ValueError("--gpu-ids must specify at least one GPU.")
+        if _FORBIDDEN_PHYSICAL_GPU in req or any(g < 0 for g in req):
+            raise ValueError(
+                f"Invalid --gpu-ids {req}: physical GPU 7 and negative IDs are strictly forbidden."
+            )
+        if len(set(req)) != len(req):
+            raise ValueError(f"Duplicate physical GPU IDs in --gpu-ids {req}; use --gpu-workers-per-gpu instead.")
+    else:
+        req = None
+
     raw_cvd = os.environ.get("CUDA_VISIBLE_DEVICES")
     if raw_cvd is None or raw_cvd.strip().lower() == "all":
         os.environ["CUDA_VISIBLE_DEVICES"] = "0,1,2,3,4,5,6"
@@ -86,25 +96,43 @@ def _resolve_safe_gpu_indices(requested_gpu_ids: list[int]) -> list[int]:
         raise ValueError("CUDA_VISIBLE_DEVICES is empty while GPU evaluation was requested.")
     else:
         visible = [int(tok.strip()) for tok in raw_cvd.split(",") if tok.strip()]
-        if _FORBIDDEN_PHYSICAL_GPU in visible:
+        if not visible:
+            raise ValueError("CUDA_VISIBLE_DEVICES contains no valid GPU indices.")
+        if _FORBIDDEN_PHYSICAL_GPU in visible or any(v < 0 for v in visible):
             raise ValueError(
-                f"CUDA_VISIBLE_DEVICES={raw_cvd!r} includes hardware-damaged physical GPU 7."
+                f"CUDA_VISIBLE_DEVICES={raw_cvd!r} includes forbidden GPU 7 or negative device IDs."
             )
+        if len(set(visible)) != len(visible):
+            raise ValueError(f"CUDA_VISIBLE_DEVICES={raw_cvd!r} contains duplicate physical GPU IDs.")
+
+    if req is None:
+        req = list(visible)
+
     logical_ids = []
     for gid in req:
-        if gid in visible:
-            logical_ids.append(visible.index(gid))
-        elif 0 <= gid < len(visible):
-            logical_ids.append(gid)
-        else:
+        if gid not in visible:
             raise ValueError(
-                f"Requested GPU {gid} is not present in CUDA_VISIBLE_DEVICES={visible}."
+                f"Requested physical GPU {gid} is not present in CUDA_VISIBLE_DEVICES={visible}."
             )
+        logical_ids.append(visible.index(gid))
     return logical_ids
 
 
+def _configure_device_environment(gpu_ids: list[int] | None, *, surrogate_cpu: bool) -> list[int]:
+    """Configure and validate CUDA device visibility for either GPU or --surrogate-cpu runs."""
+    if surrogate_cpu:
+        if gpu_ids is not None and (_FORBIDDEN_PHYSICAL_GPU in gpu_ids or any(int(g) < 0 for g in gpu_ids)):
+            raise ValueError(
+                f"Invalid --gpu-ids {gpu_ids}: physical GPU 7 and negative IDs are strictly forbidden."
+            )
+        # Mask all CUDA devices so CPU workers loading Torch checkpoints never probe physical GPU 7.
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        return []
+    return _resolve_safe_gpu_indices(gpu_ids)
+
+
 def _close_worker_resources() -> None:
-    global _WORKER_GPU, _WORKER_GPU_QUEUE, _WORKER_TRANSITION_POOL, _WORKER_TRANSITION_POOL_KEY, _WORKER_SCORE_CLIENT
+    global _WORKER_GPU, _WORKER_SLOT_FILE, _WORKER_TRANSITION_POOL, _WORKER_TRANSITION_POOL_KEY, _WORKER_SCORE_CLIENT
     if _WORKER_SCORE_CLIENT is not None:
         try:
             _WORKER_SCORE_CLIENT.close()
@@ -119,13 +147,17 @@ def _close_worker_resources() -> None:
             pass
         _WORKER_TRANSITION_POOL = None
         _WORKER_TRANSITION_POOL_KEY = None
-    if _WORKER_GPU is not None and _WORKER_GPU_QUEUE is not None:
+    if _WORKER_SLOT_FILE is not None:
         try:
-            _WORKER_GPU_QUEUE.put(_WORKER_GPU)
+            fcntl.flock(_WORKER_SLOT_FILE.fileno(), fcntl.LOCK_UN)
         except Exception:
             pass
-        _WORKER_GPU = None
-        _WORKER_GPU_QUEUE = None
+        try:
+            _WORKER_SLOT_FILE.close()
+        except Exception:
+            pass
+        _WORKER_SLOT_FILE = None
+    _WORKER_GPU = None
 
 
 def _get_worker_transition_pool(num_workers: int, memory_budget_gb: float):
@@ -266,7 +298,7 @@ class _MultiGpuScorerServer:
                     if cfg_obj is not None:
                         local_configs[int(cfg_idx)] = cfg_obj
                         with self._meta_lock:
-                            self._configurations.setdefault(int(cfg_idx), cfg_obj)
+                            self._configurations[int(cfg_idx)] = cfg_obj
                     configuration = local_configs.get(int(cfg_idx))
                     if configuration is None:
                         with self._meta_lock:
@@ -315,17 +347,41 @@ class _MultiGpuScorerServer:
             pass
 
 
+def _acquire_gpu_slot_lock(gpu_slots: Sequence[tuple[str, int]], timeout_sec: float = 30.0) -> tuple[object, int]:
+    """Acquire an exclusive non-inheritable OS flock on one GPU worker slot file.
+
+    Linux releases ``flock`` automatically when the process terminates (including ``os._exit``
+    under ``max_tasks_per_child`` or unexpected ``SIGKILL``), preventing token depletion deadlocks.
+    """
+    deadline = time.monotonic() + float(timeout_sec)
+    while True:
+        for lock_path, gid in gpu_slots:
+            fh = open(lock_path, "a+", encoding="utf-8")
+            os.set_inheritable(fh.fileno(), False)
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return fh, int(gid)
+            except BlockingIOError:
+                fh.close()
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"Timed out waiting {timeout_sec:g}s for a free GPU worker slot.")
+        time.sleep(0.01)
+
+
 def _init_gpu_worker(
-    gpu_queue,
+    gpu_slots_or_queue,
     score_endpoint: tuple[str, bytes] | None = None,
     transition_workers: int = 1,
     pool_mem_gb: float = 16.0,
 ) -> None:
-    global _WORKER_GPU, _WORKER_GPU_QUEUE, _WORKER_SCORE_ENDPOINT
+    global _WORKER_GPU, _WORKER_SLOT_FILE, _WORKER_SCORE_ENDPOINT
     _set_single_thread_worker()
     atexit.register(_close_worker_resources)
-    _WORKER_GPU_QUEUE = gpu_queue
-    _WORKER_GPU = int(gpu_queue.get())
+    if hasattr(gpu_slots_or_queue, "get"):
+        _WORKER_GPU = int(gpu_slots_or_queue.get())
+        gpu_slots_or_queue.put(_WORKER_GPU)
+    else:
+        _WORKER_SLOT_FILE, _WORKER_GPU = _acquire_gpu_slot_lock(gpu_slots_or_queue)
     _WORKER_SCORE_ENDPOINT = score_endpoint
     from core.cytools_config import configure_cytools
 
@@ -878,7 +934,8 @@ def main() -> None:
     parser.add_argument("--budget", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--cpu-workers", type=int, default=20)
-    parser.add_argument("--gpu-ids", type=int, nargs="+", default=[0, 1, 2, 3, 4, 5, 6])
+    parser.add_argument("--gpu-ids", type=int, nargs="+", default=None,
+                        help="Physical GPU IDs to target (defaults to CUDA_VISIBLE_DEVICES or healthy GPUs 0..6).")
     parser.add_argument("--gpu-workers-per-gpu", type=int, default=2)
     parser.add_argument("--transition-workers", type=int, default=4,
                         help="Intra-rollout geometry worker processes per rollout task.")
@@ -902,9 +959,10 @@ def main() -> None:
     if args.max_total_cpu_cores < args.transition_workers:
         raise ValueError("--max-total-cpu-cores must be >= --transition-workers.")
 
-    logical_gpu_ids: list[int] = []
-    if not args.surrogate_cpu:
-        logical_gpu_ids = _resolve_safe_gpu_indices(args.gpu_ids)
+    logical_gpu_ids = _configure_device_environment(
+        args.gpu_ids,
+        surrogate_cpu=bool(args.surrogate_cpu),
+    )
 
     from core.cytools_config import configure_cytools
     configure_cytools(worker=True)
@@ -1004,22 +1062,30 @@ def main() -> None:
     max_rollout_slots = max(1, args.max_total_cpu_cores // args.transition_workers)
     n_gpu_w = 0
     n_cpu_w = 0
+    serialize_cpu_after_gpu = False
     if gpu_payloads:
         raw_gpu_slots = len(logical_gpu_ids) * args.gpu_workers_per_gpu
         n_gpu_w = min(raw_gpu_slots, len(gpu_payloads), max_rollout_slots)
     if cpu_payloads:
-        rem_slots = max(1, max_rollout_slots - n_gpu_w) if gpu_payloads else max_rollout_slots
-        if gpu_payloads and n_gpu_w + rem_slots > max_rollout_slots:
-            n_gpu_w = max(1, max_rollout_slots - 1)
-            rem_slots = max(1, max_rollout_slots - n_gpu_w)
-        n_cpu_w = min(args.cpu_workers, len(cpu_payloads), rem_slots)
+        if gpu_payloads and max_rollout_slots == 1:
+            # With only 1 rollout slot budget, run GPU and CPU pools sequentially to honor max_total_cpu_cores.
+            n_gpu_w = 1
+            n_cpu_w = 1
+            serialize_cpu_after_gpu = True
+        else:
+            rem_slots = max(1, max_rollout_slots - n_gpu_w) if gpu_payloads else max_rollout_slots
+            if gpu_payloads and n_gpu_w + rem_slots > max_rollout_slots:
+                n_gpu_w = max(1, max_rollout_slots - 1)
+                rem_slots = max(1, max_rollout_slots - n_gpu_w)
+            n_cpu_w = min(args.cpu_workers, len(cpu_payloads), rem_slots)
 
+    peak_rollout_slots = max(n_gpu_w, n_cpu_w) if serialize_cpu_after_gpu else (n_cpu_w + n_gpu_w)
     print(
         f"[EVAL {args.objective}] total_polys={len(rows)} algos={len(specs)} "
         f"pending_cpu={len(cpu_payloads)} pending_gpu={len(gpu_payloads)} "
         f"cpu_rollout_workers={n_cpu_w} gpu_rollout_workers={n_gpu_w} "
         f"transition_workers={args.transition_workers} "
-        f"peak_geometry_cores={(n_cpu_w + n_gpu_w) * args.transition_workers}/{args.max_total_cpu_cores}",
+        f"peak_geometry_cores={peak_rollout_slots * args.transition_workers}/{args.max_total_cpu_cores}",
         flush=True,
     )
 
@@ -1027,12 +1093,33 @@ def main() -> None:
     t0 = time.perf_counter()
 
     with per_rollout_path.open("a", encoding="utf-8") as handle:
-        futures = []
+        total_tasks = len(cpu_payloads) + len(gpu_payloads)
+        done_cnt = 0
+        failures: list[Exception] = []
+        mtpc = args.max_tasks_per_child if args.max_tasks_per_child > 0 else None
+
+        def _drain_futures(futs: list) -> None:
+            nonlocal done_cnt
+            for fut in as_completed(futs):
+                try:
+                    res_list = fut.result()
+                except Exception as exc:
+                    failures.append(exc)
+                    print(f"[EVAL {args.objective}] TASK FAILED ({type(exc).__name__}): {exc}", flush=True)
+                    continue
+                for rec in res_list:
+                    handle.write(json.dumps(rec) + "\n")
+                    new_rows.append(rec)
+                handle.flush()
+                done_cnt += 1
+                if done_cnt == 1 or done_cnt % 5 == 0 or done_cnt == total_tasks:
+                    print(f"[EVAL {args.objective}] {done_cnt}/{total_tasks} tasks done ({time.perf_counter()-t0:.1f}s)", flush=True)
+
         cpu_pool = gpu_pool = None
         scorer_server: _MultiGpuScorerServer | None = None
-        mtpc = args.max_tasks_per_child if args.max_tasks_per_child > 0 else None
+        slot_tmpdir: tempfile.TemporaryDirectory | None = None
         try:
-            if cpu_payloads:
+            if cpu_payloads and not serialize_cpu_after_gpu:
                 cpu_pool = ProcessPoolExecutor(
                     max_workers=n_cpu_w,
                     mp_context=ctx,
@@ -1046,58 +1133,65 @@ def main() -> None:
                     for p_idx, col_d in prebuilt_col_by_poly.items()
                 }
                 scorer_server = _MultiGpuScorerServer(logical_gpu_ids, initial_configs=init_cfgs)
-                gpu_q = ctx.Queue()
+                slot_tmpdir = tempfile.TemporaryDirectory(prefix="cyjump_gpuslots_")
                 slots = [gid for _ in range(args.gpu_workers_per_gpu) for gid in logical_gpu_ids]
                 active_gids = slots[:n_gpu_w]
-                for gid in active_gids:
-                    gpu_q.put(gid)
+                gpu_slot_locks = []
+                for slot_idx, gid in enumerate(active_gids):
+                    lock_file = Path(slot_tmpdir.name) / f"slot_{slot_idx:03d}_gpu_{gid}.lock"
+                    lock_file.touch()
+                    gpu_slot_locks.append((str(lock_file), int(gid)))
                 gpu_pool = ProcessPoolExecutor(
                     max_workers=n_gpu_w,
                     mp_context=ctx,
                     initializer=_init_gpu_worker,
                     initargs=(
-                        gpu_q,
+                        tuple(gpu_slot_locks),
                         (scorer_server.address, scorer_server.authkey),
                         args.transition_workers,
                         args.transition_pool_mem_gb,
                     ),
                     max_tasks_per_child=mtpc,
                 )
-                # Overlap coordinator Torch + GPU checkpoint loading with pure-CPU worker pool startup.
-                warmup_futs = [gpu_pool.submit(_warmup_rollout_worker, i) for i in range(n_gpu_w)]
                 ckpt_tuples = [
                     ((sp["checkpoint"],) if "checkpoint" in sp else tuple(sp["checkpoints"]))
                     for sp in specs
                     if sp["kind"] == "surrogate"
                 ]
-                scorer_server.preload(ckpt_tuples, active_gids)
-                for wf in warmup_futs:
-                    wf.result()
+                if mtpc is None:
+                    # Overlap coordinator Torch + GPU checkpoint loading with persistent worker pool startup.
+                    warmup_futs = [gpu_pool.submit(_warmup_rollout_worker, i) for i in range(n_gpu_w)]
+                    scorer_server.preload(ckpt_tuples, active_gids)
+                    for wf in warmup_futs:
+                        wf.result()
+                else:
+                    scorer_server.preload(ckpt_tuples, active_gids)
+
+            active_futures = []
             if cpu_pool is not None:
                 for p in cpu_payloads:
-                    futures.append(cpu_pool.submit(_run_poly_algo, p))
+                    active_futures.append(cpu_pool.submit(_run_poly_algo, p))
             if gpu_pool is not None:
                 for p in gpu_payloads:
-                    futures.append(gpu_pool.submit(_run_poly_algo, p))
+                    active_futures.append(gpu_pool.submit(_run_poly_algo, p))
+            if active_futures:
+                _drain_futures(active_futures)
 
-            done_cnt = 0
-            failures = []
-            for fut in as_completed(futures):
-                try:
-                    res_list = fut.result()
-                except Exception as exc:
-                    failures.append(exc)
-                    print(f"[EVAL {args.objective}] TASK FAILED ({type(exc).__name__}): {exc}", flush=True)
-                    continue
-                for rec in res_list:
-                    handle.write(json.dumps(rec) + "\n")
-                    new_rows.append(rec)
-                handle.flush()
-                done_cnt += 1
-                if done_cnt == 1 or done_cnt % 5 == 0 or done_cnt == len(futures):
-                    print(f"[EVAL {args.objective}] {done_cnt}/{len(futures)} tasks done ({time.perf_counter()-t0:.1f}s)", flush=True)
+            if serialize_cpu_after_gpu and cpu_payloads:
+                if gpu_pool is not None:
+                    gpu_pool.shutdown(wait=True, cancel_futures=True)
+                    gpu_pool = None
+                cpu_pool = ProcessPoolExecutor(
+                    max_workers=n_cpu_w,
+                    mp_context=ctx,
+                    initializer=_init_cpu_worker,
+                    initargs=(args.transition_workers, args.transition_pool_mem_gb),
+                    max_tasks_per_child=mtpc,
+                )
+                _drain_futures([cpu_pool.submit(_run_poly_algo, p) for p in cpu_payloads])
+
             if failures:
-                raise RuntimeError(f"{len(failures)}/{len(futures)} tasks failed; first error: {failures[0]}") from failures[0]
+                raise RuntimeError(f"{len(failures)}/{total_tasks} tasks failed; first error: {failures[0]}") from failures[0]
         finally:
             if cpu_pool is not None:
                 cpu_pool.shutdown(wait=True, cancel_futures=True)
@@ -1105,6 +1199,11 @@ def main() -> None:
                 gpu_pool.shutdown(wait=True, cancel_futures=True)
             if scorer_server is not None:
                 scorer_server.close()
+            if slot_tmpdir is not None:
+                try:
+                    slot_tmpdir.cleanup()
+                except Exception:
+                    pass
 
     all_rows = existing_rows + new_rows
     summary = summarize_benchmark(args.objective, all_rows, specs, args.budget, args.baselines)

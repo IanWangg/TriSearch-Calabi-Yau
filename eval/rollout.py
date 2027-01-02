@@ -342,8 +342,15 @@ class _PopulationContext:
             pending_keys.append(key)
         if len(pending_dnas) < 4:
             return
-        decoded_list = engine.decode_dnas_batch(encoding, pending_dnas)
-        for dna, key, canon_simps in zip(pending_dnas, pending_keys, decoded_list):
+        decoded_list = engine.decode_dnas_batch(encoding, pending_dnas, safe=True)
+        for dna, key, item in zip(pending_dnas, pending_keys, decoded_list):
+            if isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], bool):
+                ok, canon_simps = item
+            else:
+                ok, canon_simps = True, item
+            if not ok:
+                # Leave decode failures uncached so materialize_candidate raises at the exact serial step.
+                continue
             if canon_simps is None:
                 self._prefetched_infeasible.add(dna)
             else:
@@ -377,18 +384,18 @@ class _PopulationContext:
         The start's DNA always resolves to its supplied full triangulation.
         """
         initial = self.initial.state
-        if dna == encoding.initial_dna[initial.key]:
+        dna_t = tuple(int(x) for x in dna)
+        if dna_t == tuple(encoding.initial_dna[initial.key]):
             return initial
         cache = self._session.engine.state_cache
         if cache.mode == "none":
-            return encoding.decode(dna, initial)
-        dna_t = tuple(int(x) for x in dna)
+            return encoding.decode(dna_t, initial)
         if dna_t in self._prefetched_infeasible:
             return None
-        key = f"cyopt_dna|{initial.point_config_index}|{encoding.metadata['codebook_sha256']}|{dna}"
+        key = f"cyopt_dna|{initial.point_config_index}|{encoding.metadata['codebook_sha256']}|{dna_t}"
         state = cache.hot_states.get(key)
         if state is None:
-            state = encoding.decode(dna, initial)
+            state = encoding.decode(dna_t, initial)
             if state is not None:
                 cache.hot_states[key] = state
         return state

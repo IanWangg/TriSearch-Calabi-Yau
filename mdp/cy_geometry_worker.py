@@ -24,7 +24,7 @@ from mdp.cy_state_record import (
 _CONFIGURATIONS = BoundedCache(max_entries=4096, max_bytes=64 * 1024**2)
 _POLYTOPES = BoundedCache(max_entries=2, max_bytes=256 * 1024**2)
 _OBJECTIVES = BoundedCache(max_entries=8192, max_bytes=16 * 1024**2)
-_DECODE_ENCODINGS: dict[tuple, object] = {}
+_DECODE_ENCODINGS: dict[int, tuple[CYPointConfiguration, str, object]] = {}
 
 
 def configure_geometry_worker(cache_budget_bytes: int) -> None:
@@ -344,11 +344,18 @@ def _decode_dna_batch(request, configuration):
                 _DECODE_ENCODINGS.pop(next(iter(_DECODE_ENCODINGS)))
             _DECODE_ENCODINGS[configuration.index] = (configuration, codebook_sha, enc)
     initial_map = request.get("initial_simplices_by_dna") or {}
+    safe = bool(request.get("safe", False))
     out = []
     for dna in request["dnas"]:
         dna_t = tuple(int(x) for x in dna)
         if dna_t in initial_map:
-            out.append(initial_map[dna_t])
+            val = initial_map[dna_t]
+            out.append((True, val) if safe else val)
+        elif safe:
+            try:
+                out.append((True, enc.decode_simplices(dna_t)))
+            except Exception:
+                out.append((False, None))
         else:
             out.append(enc.decode_simplices(dna_t))
     return out
